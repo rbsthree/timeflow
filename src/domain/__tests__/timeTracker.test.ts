@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import { consolidateEntries } from '../consolidation';
+import { parseTimeInput, roundSecondsToTenths } from '../timeParser';
+import type { Project, TimeEntry } from '../types';
+import {
+  commitChange,
+  createDefaultData,
+  createProject,
+  redoHistory,
+  switchToProjectTask,
+  undoHistory,
+  type HistoryState,
+} from '../../store/timeStore';
+
+describe('roundSecondsToTenths', () => {
+  it('rounds up at exactly 3 minutes (180s) and down at 179s', () => {
+    expect(roundSecondsToTenths(179)).toBe(0);
+    expect(roundSecondsToTenths(180)).toBe(0.1);
+    expect(roundSecondsToTenths(540)).toBe(0.2);
+    expect(roundSecondsToTenths(3600)).toBe(1.0);
+  });
+});
+
+describe('parseTimeInput', () => {
+  const dateKey = '2026-12-13';
+
+  it('parses compact HMM and explicit suffixes', () => {
+    const pm = parseTimeInput('604p', { dateKey, role: 'start' });
+    expect(pm.ok).toBe(true);
+    if (pm.ok) {
+      const d = new Date(pm.epochMs);
+      expect(d.getHours()).toBe(18);
+      expect(d.getMinutes()).toBe(4);
+    }
+
+    const mil = parseTimeInput('18:04', { dateKey, role: 'start' });
+    expect(mil.ok).toBe(true);
+    if (mil.ok) {
+      const d = new Date(mil.epochMs);
+      expect(d.getHours()).toBe(18);
+      expect(d.getMinutes()).toBe(4);
+    }
+  });
+
+  it('infers AM/PM for start time closest to current clock on today', () => {
+    const nearEvening = new Date(2026, 11, 13, 17, 50, 0, 0).getTime();
+    const res = parseTimeInput('604', { dateKey, role: 'start', nowMs: nearEvening });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(new Date(res.epochMs).getHours()).toBe(18);
+    }
+
+    const nearMorning = new Date(2026, 11, 13, 6, 30, 0, 0).getTime();
+    const resAm = parseTimeInput('604', { dateKey, role: 'start', nowMs: nearMorning });
+    expect(resAm.ok).toBe(true);
+    if (resAm.ok) {
+      expect(new Date(resAm.epochMs).getHours()).toBe(6);
+    }
+  });
+
+  it('infers PM for end time when start time is late morning', () => {
+    const startMs = new Date(2026, 11, 13, 11, 30, 0, 0).getTime();
+    const res = parseTimeInput('105', { dateKey, role: 'end', referenceMs: startMs });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const d = new Date(res.epochMs);
+      expect(d.getHours()).toBe(13);
+      expect(d.getMinutes()).toBe(5);
+    }
+  });
+
+  it('rejects invalid times cleanly', () => {
+    expect(parseTimeInput('25:00', { dateKey, role: 'start' }).ok).toBe(false);
+    expect(parseTimeInput('6:99', { dateKey, role: 'start' }).ok).toBe(false);
+    expect(parseTimeInput('', { dateKey, role: 'start' }).ok).toBe(false);
+  });
+});
+
+describe('consolidateEntries', () => {
+  const projects: Project[] = [
+    {
+      id: 'p1',
+      name: 'Project 1',
+      color: '#4f46e5',
+      pinned: true,
+      archived: false,
+      createdAt: 1,
+      taskCodes: [
+        { id: 'c1', code: 'ENG-10', label: 'Build', pinned: true },
+        { id: 'c2', code: 'ENG-20', label: 'Review' },
+      ],
+    },
+    {
+      id: 'p2',
+      name: 'Project 2',
+      color: '#059669',
+      pinned: true,
+      archived: false,
+      createdAt: 1,
+      taskCodes: [{ id: 'c3', code: 'OPS-01', label: 'Ops', pinned: true }],
+    },
+  ];
+
+  const t = (h: number, m: number) => new Date(2026, 11, 13, h, m, 0, 0).getTime();
+
+  it('consolidates P1, P2, P1, P2 into 2 projects and sums exact times before rounding', () => {
+    // Each P1 block is 32 minutes (0.533h -> segment rounds to 0.5h; sum = 64m = 1.067h -> rounds to 1.1h!)
+    const entries: TimeEntry[] = [
+      { id: '1', dateKey: '2026-12-13', projectId: 'p1', taskCodeId: 'c1', startTimeMs: t(8, 0), endTimeMs: t(8, 32), notes: '', createdAt: 1 },
+      { id: '2', dateKey: '2026-12-13', projectId: 'p2', taskCodeId: 'c3', startTimeMs: t(8, 32), endTimeMs: t(9, 2), notes: '', createdAt: 2 },
+      { id: '3', dateKey: '2026-12-13', projectId: 'p1', taskCodeId: 'c1', startTimeMs: t(9, 2), endTimeMs: t(9, 34), notes: '', createdAt: 3 },
+      { id: '4', dateKey: '2026-12-13', projectId: 'p2', taskCodeId: 'c3', startTimeMs: t(9, 34), endTimeMs: t(10, 4), notes: '', createdAt: 4 },
+    ];
+
+    const exactFirst = consolidateEntries({
+      entries,
+      projects,
+      roundingMode: 'exact_sum_then_round',
+    });
+
+    expect(exactFirst.projects).toHaveLength(2);
+    const p1Row = exactFirst.projects.find((p) => p.projectId === 'p1')!;
+    const p2Row = exactFirst.projects.find((p) => p.projectId === 'p2')!;
+    expect(p1Row.entryCount).toBe(2);
+    expect(p1Row.exactSeconds).toBe(64 * 60);
+    expect(p1Row.displayHours).toBe(1.1);
+    expect(p2Row.exactSeconds).toBe(60 * 60);
+    expect(p2Row.displayHours).toBe(1.0);
+    expect(exactFirst.totalDisplayHours).toBe(2.1);
+
+    const segmentFirst = consolidateEntries({
+      entries,
+      projects,
+      roundingMode: 'segment_round_then_sum',
+    });
+    const p1Seg = segmentFirst.projects.find((p) => p.projectId === 'p1')!;
+    expect(p1Seg.displayHours).toBe(1.0);
+  });
+});
+
+describe('timeStore switching and undo/redo', () => {
+  it('auto-closes running task on switch and supports undo/redo', () => {
+    let history: HistoryState = { past: [], present: createDefaultData(), future: [] };
+    let p1Id = '';
+    let p2Id = '';
+
+    history = commitChange(history, (d) => {
+      const r1 = createProject(d, { name: 'P1' });
+      p1Id = r1.project.id;
+      const r2 = createProject(r1.data, { name: 'P2' });
+      p2Id = r2.project.id;
+      return r2.data;
+    });
+
+    const t1 = 1_700_000_000_000;
+    const t2 = t1 + 30 * 60 * 1000;
+
+    history = commitChange(history, (d) => switchToProjectTask(d, p1Id, null, t1));
+    expect(history.present.entries).toHaveLength(1);
+    expect(history.present.entries[0].endTimeMs).toBeNull();
+
+    history = commitChange(history, (d) => switchToProjectTask(d, p2Id, null, t2));
+    expect(history.present.entries).toHaveLength(2);
+    const p1Entry = history.present.entries.find((e) => e.projectId === p1Id)!;
+    const p2Entry = history.present.entries.find((e) => e.projectId === p2Id)!;
+    expect(p1Entry.endTimeMs).toBe(t2);
+    expect(p2Entry.endTimeMs).toBeNull();
+
+    history = undoHistory(history);
+    expect(history.present.entries).toHaveLength(1);
+    expect(history.present.entries[0].endTimeMs).toBeNull();
+
+    history = redoHistory(history);
+    expect(history.present.entries).toHaveLength(2);
+  });
+});
