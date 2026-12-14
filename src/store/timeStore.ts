@@ -105,6 +105,13 @@ export function redoHistory(history: HistoryState): HistoryState {
 export const SHORT_DISCARD_MS_ON_SWITCH = 30_000;
 export const SHORT_DISCARD_MS_ON_STOP = 15_000;
 
+function hasManualEntryContent(entry: TimeEntry): boolean {
+  if (entry.notes.trim() !== '') return true;
+  if (entry.projectId === '' && Boolean(entry.projectNameSnapshot)) return true;
+  if (entry.taskCodeId === null && Boolean(entry.taskCodeSnapshot)) return true;
+  return false;
+}
+
 export function switchToProjectTask(
   data: AppData,
   projectId: string,
@@ -127,7 +134,7 @@ export function switchToProjectTask(
   for (const entry of data.entries) {
     if (data.settings.autoCloseRunningOnSwitch && entry.endTimeMs === null) {
       const elapsed = Math.max(0, nowMs - entry.startTimeMs);
-      if (elapsed < SHORT_DISCARD_MS_ON_SWITCH && entry.notes.trim() === '') {
+      if (elapsed < SHORT_DISCARD_MS_ON_SWITCH && !hasManualEntryContent(entry)) {
         // Auto-discard accidental <30s empty misclick when switching
         continue;
       }
@@ -174,7 +181,7 @@ export function stopRunningEntry(
     if (target && entry.endTimeMs === null) {
       const elapsed = Math.max(0, nowMs - entry.startTimeMs);
       // Only auto-discard accidental <15s empty entries when stopping at current clock
-      if (elapsed < SHORT_DISCARD_MS_ON_STOP && entry.notes.trim() === '' && nowMs >= entry.startTimeMs) {
+      if (elapsed < SHORT_DISCARD_MS_ON_STOP && !hasManualEntryContent(entry) && nowMs >= entry.startTimeMs) {
         continue;
       }
       nextEntries.push({
@@ -223,18 +230,26 @@ export function insertManualEntry(
     notes?: string;
   },
 ): AppData {
-  const fallbackProject =
-    options.projectId ??
-    data.projects.find((p) => !p.archived && p.pinned)?.id ??
-    data.projects.find((p) => !p.archived)?.id ??
-    '';
-  const proj = data.projects.find((p) => p.id === fallbackProject);
-  const tc = options.taskCodeId ? proj?.taskCodes.find((t) => t.id === options.taskCodeId) : undefined;
+  const projectId = options.projectId ?? '';
+  const proj = projectId ? data.projects.find((p) => p.id === projectId) : undefined;
+  const tc =
+    options.taskCodeId && proj
+      ? proj.taskCodes.find((t) => t.id === options.taskCodeId)
+      : undefined;
+
+  const existingEntries =
+    options.endTimeMs === null && data.settings.autoCloseRunningOnSwitch
+      ? data.entries.map((entry) =>
+          entry.endTimeMs === null
+            ? { ...entry, endTimeMs: Math.max(entry.startTimeMs, options.startTimeMs) }
+            : entry,
+        )
+      : data.entries;
 
   const newEntry: TimeEntry = {
     id: uid('ent'),
     dateKey: options.dateKey,
-    projectId: fallbackProject,
+    projectId,
     taskCodeId: options.taskCodeId ?? null,
     projectNameSnapshot: proj?.name,
     taskCodeSnapshot: tc?.code,
@@ -247,7 +262,7 @@ export function insertManualEntry(
 
   return {
     ...data,
-    entries: [newEntry, ...data.entries],
+    entries: [newEntry, ...existingEntries],
   };
 }
 

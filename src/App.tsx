@@ -93,7 +93,10 @@ export function App() {
   );
 
   const runningProject = useMemo(
-    () => (runningEntry ? data.projects.find((p) => p.id === runningEntry.projectId) : undefined),
+    () =>
+      runningEntry && runningEntry.projectId
+        ? data.projects.find((p) => p.id === runningEntry.projectId)
+        : undefined,
     [runningEntry, data.projects],
   );
 
@@ -353,7 +356,7 @@ export function App() {
                   </span>
                   <div className="min-w-0">
                     <span className="text-[15px] font-semibold text-neutral-900 dark:text-white">
-                      {runningProject?.name ?? runningEntry.projectNameSnapshot ?? 'Project'}
+                      {runningProject?.name ?? runningEntry.projectNameSnapshot ?? 'Unassigned entry'}
                     </span>
                     {(runningTaskCode || runningEntry.taskCodeSnapshot) && (
                       <span className="ml-2 text-sm text-neutral-600 dark:text-neutral-300">
@@ -483,10 +486,6 @@ export function App() {
                   showToast('Reopened entry timer', { undoable: true });
                 }}
                 onInsertManualEntry={addManualEntry}
-                onAddTaskCodeInline={(projectId, code, label) => {
-                  const tc = addTaskCode(projectId, { code, label });
-                  return tc.id;
-                }}
                 onCreateFirstProject={() => {
                   setSidebarCollapsed(false);
                   setManageMode(true);

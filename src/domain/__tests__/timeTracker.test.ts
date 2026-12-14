@@ -140,6 +140,22 @@ describe('consolidateEntries', () => {
     const p1Seg = segmentFirst.projects.find((p) => p.projectId === 'p1')!;
     expect(p1Seg.displayHours).toBe(1.0);
   });
+
+  it('consolidates temporary manual entries by projectNameSnapshot and taskCodeSnapshot', () => {
+    const entries: TimeEntry[] = [
+      { id: 't1', dateKey: '2026-12-13', projectId: '', projectNameSnapshot: 'Ad-hoc Call', taskCodeId: null, taskCodeSnapshot: 'CALL-1', startTimeMs: t(10, 0), endTimeMs: t(10, 30), notes: '', createdAt: 1 },
+      { id: 't2', dateKey: '2026-12-13', projectId: '', projectNameSnapshot: 'Ad-hoc Call', taskCodeId: null, taskCodeSnapshot: 'CALL-1', startTimeMs: t(11, 0), endTimeMs: t(11, 30), notes: '', createdAt: 2 },
+    ];
+    const res = consolidateEntries({
+      entries,
+      projects: [],
+      roundingMode: 'exact_sum_then_round',
+    });
+    expect(res.projects).toHaveLength(1);
+    expect(res.projects[0].projectName).toBe('Ad-hoc Call');
+    expect(res.projects[0].displayHours).toBe(1.0);
+    expect(res.projects[0].taskCodes[0].code).toBe('CALL-1');
+  });
 });
 
 describe('timeStore switching and undo/redo', () => {

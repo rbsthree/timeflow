@@ -37,7 +37,6 @@ interface TimeLogTableProps {
     startTimeMs: number;
     endTimeMs: number | null;
   }) => void;
-  onAddTaskCodeInline: (projectId: string, code: string, label: string) => string;
   onCreateFirstProject: () => void;
   onLoadSample: () => void;
   onShowToast: (msg: string, opts?: { undoable?: boolean }) => void;
@@ -52,8 +51,10 @@ interface TimeCellInputProps {
   referenceMs?: number;
   timeFormat: AppSettings['timeFormat'];
   placeholder?: string;
+  autoFocus?: boolean;
   inputRef?: (el: HTMLInputElement | null) => void;
   onCommit: (nextMs: number) => void;
+  onCancel?: () => void;
   onAdvance?: () => void;
   onClearEnd?: () => void;
   onInvalid: (reason: string) => void;
@@ -66,14 +67,16 @@ function TimeCellInput({
   referenceMs,
   timeFormat,
   placeholder,
+  autoFocus = false,
   inputRef,
   onCommit,
+  onCancel,
   onAdvance,
   onClearEnd,
   onInvalid,
 }: TimeCellInputProps) {
   const formatted = formatTimeDisplay(valueMs, timeFormat);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(autoFocus);
   const [draft, setDraft] = useState(formatted);
 
   useEffect(() => {
@@ -85,23 +88,30 @@ function TimeCellInput({
   const commitDraft = () => {
     setEditing(false);
     const trimmed = draft.trim();
-    if (role === 'end' && (trimmed === '' || trimmed.toLowerCase() === 'running') && onClearEnd) {
-      onClearEnd();
+    if (role === 'end' && (trimmed === '' || trimmed.toLowerCase() === 'running')) {
+      if (valueMs !== null && onClearEnd) {
+        onClearEnd();
+      } else {
+        onCancel?.();
+      }
       return;
     }
     if (!trimmed || trimmed === formatted) {
       setDraft(formatted);
+      onCancel?.();
       return;
     }
     const parsed = parseTimeInput(trimmed, { dateKey, role, referenceMs });
     if (!parsed.ok) {
       onInvalid(parsed.reason);
       setDraft(formatted);
+      onCancel?.();
       return;
     }
     if (role === 'end' && referenceMs !== undefined && parsed.epochMs < referenceMs) {
       onInvalid('End time cannot be earlier than start time');
       setDraft(formatted);
+      onCancel?.();
       return;
     }
     onCommit(parsed.epochMs);
@@ -111,6 +121,7 @@ function TimeCellInput({
     <input
       ref={inputRef}
       type="text"
+      autoFocus={autoFocus}
       value={editing ? draft : formatted}
       placeholder={placeholder}
       aria-label={role === 'start' ? 'Start time' : 'End time'}
@@ -134,6 +145,7 @@ function TimeCellInput({
         } else if (e.key === 'Escape') {
           setEditing(false);
           setDraft(formatted);
+          onCancel?.();
           e.currentTarget.blur();
         }
       }}
@@ -151,10 +163,12 @@ interface NoteCellInputProps {
 function NoteCellInput({ value, inputRef, onChange }: NoteCellInputProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
   const [bubblePos, setBubblePos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const localInputRef = useRef<HTMLInputElement | null>(null);
 
-  const showBubble = hovered && !focused && value.trim().length > 0;
+  const showBubble = hovered && !focused && isOverflowing && value.trim().length > 0;
 
   useLayoutEffect(() => {
     if (!showBubble || !wrapperRef.current) return;
@@ -170,12 +184,19 @@ function NoteCellInput({ value, inputRef, onChange }: NoteCellInputProps) {
   return (
     <div
       ref={wrapperRef}
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        const el = localInputRef.current;
+        setIsOverflowing(Boolean(el && el.scrollWidth > el.clientWidth + 1));
+        setHovered(true);
+      }}
       onMouseLeave={() => setHovered(false)}
       className="relative min-w-0"
     >
       <input
-        ref={inputRef}
+        ref={(el) => {
+          localInputRef.current = el;
+          inputRef?.(el);
+        }}
         type="text"
         value={value}
         placeholder="Add note…"
@@ -240,12 +261,12 @@ export function TimeLogTable({
   onDeleteZeroMinuteEntries,
   onReopenEntry,
   onInsertManualEntry,
-  onAddTaskCodeInline,
   onCreateFirstProject,
   onLoadSample,
   onShowToast,
 }: TimeLogTableProps) {
   const cellRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const [editingRunningEndId, setEditingRunningEndId] = useState<string | null>(null);
 
   const setCellRef = (entryId: string, col: RowCellKey) => (el: HTMLElement | null) => {
     const key = `${entryId}::${col}`;
@@ -297,21 +318,28 @@ export function TimeLogTable({
     });
   }, [entries, projects, settings.roundingMode, overlapMap]);
 
-  const handleAddEntryOnDate = (dateKey: string, referenceMs?: number) => {
-    const baseEndMs =
-      referenceMs ??
-      (dateKey === todayKey ? Date.now() : new Date(`${dateKey}T12:00:00`).getTime());
-    const startMs = baseEndMs - 30 * 60 * 1000;
-    const defaultProj = activeProjects[0];
-    const defaultTc = defaultProj?.taskCodes.find((t) => !t.archived) ?? null;
+  /**
+   * Clicking Add Entry starts at the current clock time with blank Project & Task Code
+   * so one-off or temporary items can be filled manually without modifying saved Projects.
+   */
+  const handleAddEntryOnDate = (dateKey: string) => {
+    const now = new Date();
+    let startMs: number;
+    if (dateKey === todayKey) {
+      startMs = now.getTime();
+    } else {
+      const d = parseDateKey(dateKey);
+      d.setHours(now.getHours(), now.getMinutes(), 0, 0);
+      startMs = d.getTime();
+    }
     onInsertManualEntry({
       dateKey,
-      projectId: defaultProj?.id ?? '',
-      taskCodeId: defaultTc?.id ?? null,
+      projectId: '',
+      taskCodeId: null,
       startTimeMs: startMs,
-      endTimeMs: baseEndMs,
+      endTimeMs: dateKey === todayKey ? null : startMs,
     });
-    onShowToast('Added a 30m entry — adjust times as needed', { undoable: true });
+    onShowToast('Added new entry starting now', { undoable: true });
   };
 
   if (entries.length === 0) {
@@ -348,7 +376,7 @@ export function TimeLogTable({
               No time recorded yet
             </h2>
             <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
-              Click a project or task in the sidebar to start a live timer, or add a missed block manually.
+              Click a project or task in the sidebar to start a live timer, or add a blank entry starting now.
             </p>
             <button
               type="button"
@@ -356,7 +384,7 @@ export function TimeLogTable({
               className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-black/[0.05] px-3.5 py-2 text-sm font-medium text-neutral-800 transition hover:bg-black/[0.09] dark:bg-white/[0.07] dark:text-neutral-100 dark:hover:bg-white/[0.12]"
             >
               <Plus className="h-4 w-4" />
-              Add Time Entry
+              Add Entry
             </button>
           </>
         )}
@@ -405,22 +433,14 @@ export function TimeLogTable({
               </div>
 
               <div className="flex items-center gap-4">
-                {activeProjects.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const latest = day.entries[0];
-                      handleAddEntryOnDate(
-                        day.dateKey,
-                        latest ? (latest.endTimeMs ?? latest.startTimeMs) : undefined,
-                      );
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-neutral-600 transition hover:bg-black/[0.05] hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Add Entry
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => handleAddEntryOnDate(day.dateKey)}
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-neutral-600 transition hover:bg-black/[0.05] hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Entry
+                </button>
 
                 <div className="tabular-nums flex items-baseline gap-2.5">
                   <span className="text-sm text-neutral-500 dark:text-neutral-400">
@@ -452,9 +472,9 @@ export function TimeLogTable({
                 {/* Entries */}
                 <div className="divide-y divide-black/[0.045] dark:divide-white/[0.05]">
                   {day.entries.map((entry) => {
-                    const project = projectMap.get(entry.projectId);
+                    const project = entry.projectId ? projectMap.get(entry.projectId) : undefined;
                     const projectDisplayName =
-                      project?.name ?? entry.projectNameSnapshot ?? 'Archived Project';
+                      project?.name ?? entry.projectNameSnapshot ?? 'Select project…';
                     const projectCodes = project
                       ? project.taskCodes.filter(
                           (tc) => !tc.archived || tc.id === entry.taskCodeId,
@@ -471,10 +491,10 @@ export function TimeLogTable({
                       value: p.id,
                       label: p.name,
                     }));
-                    if (!project && entry.projectId) {
+                    if (!project && entry.projectId && entry.projectNameSnapshot) {
                       rowProjectOptions.unshift({
                         value: entry.projectId,
-                        label: projectDisplayName,
+                        label: entry.projectNameSnapshot,
                       });
                     }
 
@@ -483,17 +503,6 @@ export function TimeLogTable({
                       label: tc.code,
                       sublabel: tc.label || undefined,
                     }));
-                    if (
-                      entry.taskCodeId &&
-                      !projectCodes.some((tc) => tc.id === entry.taskCodeId) &&
-                      entry.taskCodeSnapshot
-                    ) {
-                      rowTaskCodeOptions.unshift({
-                        value: entry.taskCodeId,
-                        label: entry.taskCodeSnapshot,
-                        sublabel: entry.taskLabelSnapshot || undefined,
-                      });
-                    }
 
                     return (
                       <div
@@ -507,18 +516,25 @@ export function TimeLogTable({
                         }`}
                       >
                         <div className={`grid grid-cols-1 items-center gap-3 ${LOG_GRID_COLS}`}>
-                          {/* Editable Project (discoverable on hover/focus, clean text at rest) */}
+                          {/* Editable Project (supports saved Projects OR temporary one-time entry) */}
                           <div className="min-w-0">
                             <SearchableCombobox
                               buttonRef={setCellRef(entry.id, 'project')}
                               ariaLabel="Project"
                               value={entry.projectId}
                               options={rowProjectOptions}
-                              placeholder={projectDisplayName}
+                              placeholder="Select project…"
+                              displayValueOverride={
+                                !project && entry.projectNameSnapshot
+                                  ? entry.projectNameSnapshot
+                                  : undefined
+                              }
                               hideChevron
-                              searchPlaceholder="Change project…"
+                              searchPlaceholder="Pick saved or type temporary…"
                               onChange={(nextPid) => {
-                                if (nextPid === entry.projectId) return;
+                                if (nextPid === entry.projectId && !entry.projectNameSnapshot) {
+                                  return;
+                                }
                                 const nextProj = projectMap.get(nextPid);
                                 const firstTc =
                                   nextProj?.taskCodes.find((t) => !t.archived) ?? null;
@@ -527,36 +543,44 @@ export function TimeLogTable({
                                   taskCodeId: firstTc?.id ?? null,
                                 });
                               }}
+                              onUseCustomValue={(customName) => {
+                                onUpdateEntry(entry.id, {
+                                  projectId: '',
+                                  projectNameSnapshot: customName,
+                                  taskCodeId: null,
+                                });
+                              }}
                               onSelectedAdvance={() => focusCell(entry.id, 'taskCode')}
                               className="text-[14px] font-medium text-neutral-900 dark:text-neutral-100"
                             />
                           </div>
 
-                          {/* Task Code (click to edit, no arrow) */}
+                          {/* Task Code (supports saved codes OR temporary one-time entry, never saved to Projects) */}
                           <div className="min-w-0">
                             <SearchableCombobox
                               buttonRef={setCellRef(entry.id, 'taskCode')}
                               ariaLabel="Task code"
                               value={entry.taskCodeId ?? ''}
                               options={rowTaskCodeOptions}
+                              placeholder="Task code…"
+                              displayValueOverride={
+                                !entry.taskCodeId && entry.taskCodeSnapshot
+                                  ? entry.taskCodeSnapshot
+                                  : undefined
+                              }
                               allowEmptyOption={{ value: '', label: 'No task code' }}
                               hideChevron
-                              searchPlaceholder="Filter codes…"
+                              searchPlaceholder="Pick saved or type temporary…"
                               onChange={(val) => {
                                 onUpdateEntry(entry.id, { taskCodeId: val || null });
                               }}
-                              onCreateNew={
-                                project
-                                  ? (code, label) => {
-                                      const tcId = onAddTaskCodeInline(
-                                        entry.projectId,
-                                        code,
-                                        label,
-                                      );
-                                      onUpdateEntry(entry.id, { taskCodeId: tcId });
-                                    }
-                                  : undefined
-                              }
+                              onUseCustomValue={(customCode) => {
+                                onUpdateEntry(entry.id, {
+                                  taskCodeId: null,
+                                  taskCodeSnapshot: customCode,
+                                  taskLabelSnapshot: '',
+                                });
+                              }}
                               onSelectedAdvance={() => focusCell(entry.id, 'start')}
                               className="text-[14px] text-neutral-700 dark:text-neutral-300"
                             />
@@ -588,16 +612,22 @@ export function TimeLogTable({
                             />
                           </div>
 
-                          {/* End Time (centered; running shows calm status linked to primary Stop Timer bar) */}
+                          {/* End Time (centered; click Running to type an End time manually if desired) */}
                           <div className="flex min-w-0 justify-center">
-                            {isRunning ? (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                            {isRunning && editingRunningEndId !== entry.id ? (
+                              <button
+                                type="button"
+                                onClick={() => setEditingRunningEndId(entry.id)}
+                                title="Click to enter an End time manually"
+                                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-500/10 dark:text-emerald-300"
+                              >
                                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
                                 Running
-                              </span>
+                              </button>
                             ) : (
                               <TimeCellInput
                                 inputRef={setCellRef(entry.id, 'end')}
+                                autoFocus={editingRunningEndId === entry.id}
                                 valueMs={entry.endTimeMs}
                                 dateKey={entry.dateKey}
                                 role="end"
@@ -605,8 +635,10 @@ export function TimeLogTable({
                                 timeFormat={settings.timeFormat}
                                 placeholder="End"
                                 onCommit={(nextEndMs) => {
+                                  setEditingRunningEndId(null);
                                   onUpdateEntry(entry.id, { endTimeMs: nextEndMs });
                                 }}
+                                onCancel={() => setEditingRunningEndId(null)}
                                 onAdvance={() => focusCell(entry.id, 'notes')}
                                 onClearEnd={() => onReopenEntry(entry.id)}
                                 onInvalid={(msg) => onShowToast(msg)}
@@ -632,14 +664,14 @@ export function TimeLogTable({
                             )}
                           </div>
 
-                          {/* Notes with hover speech-bubble */}
+                          {/* Notes (hover bubble only if overflowing) */}
                           <NoteCellInput
                             inputRef={setCellRef(entry.id, 'notes')}
                             value={entry.notes}
                             onChange={(next) => onUpdateEntry(entry.id, { notes: next })}
                           />
 
-                          {/* Accessible Delete (visible subtly at rest, safe Undo in toast) */}
+                          {/* Accessible Delete */}
                           <div className="flex shrink-0 items-center justify-end">
                             <button
                               type="button"

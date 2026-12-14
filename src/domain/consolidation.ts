@@ -73,14 +73,21 @@ export function consolidateEntries(options: ConsolidateOptions): ConsolidationRe
   const grouped = new Map<string, TempProjectBucket>();
 
   for (const entry of filtered) {
-    const project = projectMap.get(entry.projectId);
-    const projectName = project?.name ?? entry.projectNameSnapshot ?? 'Archived Project';
+    const project = entry.projectId ? projectMap.get(entry.projectId) : undefined;
+    const projectName = project?.name ?? entry.projectNameSnapshot ?? 'Unassigned';
+    const projectKey =
+      project?.id ??
+      (entry.projectId
+        ? entry.projectId
+        : entry.projectNameSnapshot
+          ? `temp:${entry.projectNameSnapshot}`
+          : '__unassigned__');
     const projectColor = project?.color ?? '#6474ad';
 
-    let pBucket = grouped.get(entry.projectId);
+    let pBucket = grouped.get(projectKey);
     if (!pBucket) {
       pBucket = {
-        projectId: entry.projectId,
+        projectId: projectKey,
         projectName,
         projectColor,
         exactSeconds: 0,
@@ -89,17 +96,19 @@ export function consolidateEntries(options: ConsolidateOptions): ConsolidationRe
         hasRunning: false,
         tasks: new Map(),
       };
-      grouped.set(entry.projectId, pBucket);
+      grouped.set(projectKey, pBucket);
     }
 
     const taskCode = entry.taskCodeId
       ? project?.taskCodes.find((tc) => tc.id === entry.taskCodeId)
       : undefined;
-    const taskBucketKey = entry.taskCodeId ?? '__none__';
+    const taskBucketKey =
+      entry.taskCodeId ??
+      (entry.taskCodeSnapshot ? `temp:${entry.taskCodeSnapshot}` : '__none__');
     let tBucket = pBucket.tasks.get(taskBucketKey);
     if (!tBucket) {
       tBucket = {
-        taskCodeId: entry.taskCodeId,
+        taskCodeId: entry.taskCodeId ?? (entry.taskCodeSnapshot ? taskBucketKey : null),
         code: taskCode?.code ?? entry.taskCodeSnapshot ?? 'No Task Code',
         label: taskCode?.label ?? entry.taskLabelSnapshot ?? '',
         exactSeconds: 0,

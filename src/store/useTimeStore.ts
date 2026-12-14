@@ -138,19 +138,50 @@ export function useTimeStore() {
         ...draft,
         entries: draft.entries.map((e) => {
           if (e.id !== entryId) return e;
-          const nextProjectId = patch.projectId ?? e.projectId;
+          const nextProjectId = patch.projectId !== undefined ? patch.projectId : e.projectId;
           const nextTaskCodeId =
             patch.taskCodeId !== undefined ? patch.taskCodeId : e.taskCodeId;
-          const proj = draft.projects.find((p) => p.id === nextProjectId);
-          const tc = nextTaskCodeId
-            ? proj?.taskCodes.find((t) => t.id === nextTaskCodeId)
+          const proj = nextProjectId
+            ? draft.projects.find((p) => p.id === nextProjectId)
             : undefined;
+          const tc =
+            nextTaskCodeId && proj
+              ? proj.taskCodes.find((t) => t.id === nextTaskCodeId)
+              : undefined;
+
+          const projectNameSnapshot =
+            patch.projectNameSnapshot !== undefined
+              ? patch.projectNameSnapshot
+              : proj
+                ? proj.name
+                : patch.projectId !== undefined
+                  ? undefined
+                  : e.projectNameSnapshot;
+
+          const taskCodeSnapshot =
+            patch.taskCodeSnapshot !== undefined
+              ? patch.taskCodeSnapshot
+              : tc
+                ? tc.code
+                : patch.taskCodeId !== undefined
+                  ? undefined
+                  : e.taskCodeSnapshot;
+
+          const taskLabelSnapshot =
+            patch.taskLabelSnapshot !== undefined
+              ? patch.taskLabelSnapshot
+              : tc
+                ? tc.label
+                : patch.taskCodeId !== undefined
+                  ? undefined
+                  : e.taskLabelSnapshot;
+
           return {
             ...e,
             ...patch,
-            projectNameSnapshot: proj?.name ?? e.projectNameSnapshot,
-            taskCodeSnapshot: nextTaskCodeId ? (tc?.code ?? e.taskCodeSnapshot) : undefined,
-            taskLabelSnapshot: nextTaskCodeId ? (tc?.label ?? e.taskLabelSnapshot) : undefined,
+            projectNameSnapshot,
+            taskCodeSnapshot,
+            taskLabelSnapshot,
           };
         }),
       }));

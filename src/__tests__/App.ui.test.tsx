@@ -80,16 +80,38 @@ describe('TimeFlow Complete UX & Integration Tests', () => {
     expect(screen.getByText('Daily Total')).toBeInTheDocument();
   });
 
-  it('supports adding missed entries, deleting with inline Undo, and editing notes with hover bubble', () => {
+  it('supports blank Add Entry starting now, temporary manual project/code without saving to sidebar, and overflow-only Notes bubble', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
 
-    // Add Entry button is discoverable on day header
+    // Add Entry starts at current time with blank Project & Task Code
     fireEvent.click(screen.getByRole('button', { name: /Add Entry/i }));
-    expect(screen.getByRole('status')).toHaveTextContent(/Added a 30m entry/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/Added new entry starting now/i);
+    expect(screen.getByText('Select project…')).toBeInTheDocument();
+    expect(screen.getAllByText('Task code…').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Running')).toBeInTheDocument();
 
-    // Notes hover bubble
+    // Enter a temporary Project name manually -> NOT saved to Projects sidebar
+    const firstProjectBtn = screen.getAllByRole('button', { name: 'Project' })[0];
+    fireEvent.click(firstProjectBtn);
+    const searchInput = screen.getByPlaceholderText(/Pick saved or type temporary/i);
+    fireEvent.change(searchInput, { target: { value: 'Ad-hoc Review' } });
+    fireEvent.click(screen.getByRole('option', { name: /Ad-hoc Review/i }));
+    expect(screen.getAllByText('Ad-hoc Review').length).toBeGreaterThanOrEqual(1);
+    // Sidebar should NOT contain "Ad-hoc Review"
+    const sidebar = screen.getByLabelText('Projects sidebar');
+    expect(sidebar).not.toHaveTextContent('Ad-hoc Review');
+
+    // Notes bubble does NOT show when note fits without overflowing
     const noteInput = screen.getAllByLabelText('Entry notes')[1] as HTMLInputElement;
+    Object.defineProperty(noteInput, 'scrollWidth', { value: 100, configurable: true });
+    Object.defineProperty(noteInput, 'clientWidth', { value: 180, configurable: true });
+    fireEvent.mouseEnter(noteInput.parentElement!);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    fireEvent.mouseLeave(noteInput.parentElement!);
+
+    // Notes bubble DOES show when note overflows (scrollWidth > clientWidth)
+    Object.defineProperty(noteInput, 'scrollWidth', { value: 260, configurable: true });
     fireEvent.mouseEnter(noteInput.parentElement!);
     expect(screen.getByRole('tooltip')).toHaveTextContent(noteInput.value);
     fireEvent.focus(noteInput);
