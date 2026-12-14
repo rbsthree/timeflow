@@ -194,7 +194,7 @@ export function TimeLogTable({
 
   if (entries.length === 0) {
     return (
-      <div className="flex h-full min-h-[460px] flex-col items-center justify-center rounded-xl border border-slate-200/90 bg-white px-6 py-16 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-xl border border-slate-200/90 bg-white px-6 py-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <p className="text-base font-medium text-slate-700 dark:text-slate-200">
           No time entries logged yet
         </p>
@@ -226,7 +226,7 @@ export function TimeLogTable({
   }
 
   return (
-    <div className="flex h-full flex-col justify-between gap-4">
+    <div className="space-y-3">
       <div className="space-y-4">
         {groupedByDate.map((day) => (
           <section

@@ -114,7 +114,7 @@ export function ConsolidatedSummary({
   };
 
   return (
-    <aside className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white shadow-xs lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] dark:border-slate-800 dark:bg-slate-900">
+    <aside className="rounded-xl border border-slate-200/90 bg-white shadow-xs lg:sticky lg:top-4 dark:border-slate-800 dark:bg-slate-900">
       {/* Header */}
       <div className="border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
         <div className="flex items-center justify-between gap-2">
@@ -215,9 +215,9 @@ export function ConsolidatedSummary({
       </div>
 
       {/* Consolidated Project List */}
-      <div className="flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+      <div className="divide-y divide-slate-100 dark:divide-slate-800">
         {result.projects.length === 0 ? (
-          <div className="flex h-full min-h-[240px] items-center justify-center px-4 py-12 text-center text-xs text-slate-400 dark:text-slate-500">
+          <div className="px-4 py-10 text-center text-xs text-slate-400 dark:text-slate-500">
             No logged entries for this period.
           </div>
         ) : (
@@ -338,7 +338,7 @@ export function ConsolidatedSummary({
 
       {/* Grand Total Footer */}
       {result.projects.length > 0 && (
-        <div className="mt-auto flex items-center justify-between rounded-b-xl border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <div className="flex items-center justify-between rounded-b-xl border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
           <div>
             <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
               Total ({result.projects.length}{' '}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
   FolderKanban,
+  GripHorizontal,
   HelpCircle,
   Moon,
   Play,
@@ -56,6 +57,20 @@ export function App() {
 
   const quickInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const mainAreaRef = useRef<HTMLElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+
+  const [savedOffsetY, setSavedOffsetY] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('timeflow.layoutOffsetY.v1');
+      const n = raw ? Number(raw) : 0;
+      return Number.isFinite(n) ? n : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [maxTravelY, setMaxTravelY] = useState<number>(0);
+  const [isDraggingLayout, setIsDraggingLayout] = useState(false);
 
   const runningEntry = useMemo(
     () => data.entries.find((e) => e.endTimeMs === null) ?? null,
@@ -118,6 +133,55 @@ export function App() {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [runningEntry]);
+
+  // Measure available vertical centering slack so dragging never clips off-screen or overlaps header
+  useEffect(() => {
+    const updateBounds = () => {
+      const mainEl = mainAreaRef.current;
+      const workEl = workspaceRef.current;
+      if (!mainEl || !workEl) return;
+      const slack = Math.max(0, Math.floor((mainEl.clientHeight - workEl.offsetHeight - 32) / 2));
+      setMaxTravelY(slack);
+    };
+    updateBounds();
+    const ro = new ResizeObserver(updateBounds);
+    if (mainAreaRef.current) ro.observe(mainAreaRef.current);
+    if (workspaceRef.current) ro.observe(workspaceRef.current);
+    window.addEventListener('resize', updateBounds);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateBounds);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('timeflow.layoutOffsetY.v1', String(savedOffsetY));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [savedOffsetY]);
+
+  const effectiveOffsetY = Math.max(-maxTravelY, Math.min(maxTravelY, savedOffsetY));
+
+  const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startClientY = e.clientY;
+    const startOffset = effectiveOffsetY;
+    setIsDraggingLayout(true);
+
+    const onMove = (ev: PointerEvent) => {
+      const next = startOffset + (ev.clientY - startClientY);
+      setSavedOffsetY(Math.max(-maxTravelY, Math.min(maxTravelY, Math.round(next))));
+    };
+    const onUp = () => {
+      setIsDraggingLayout(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   // Global keyboard shortcuts (Ctrl/Cmd+K, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z)
   useEffect(() => {
@@ -309,53 +373,103 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto flex w-full max-w-[1520px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
-        <QuickSwitchBar
-          projects={data.projects}
-          runningEntry={runningEntry}
-          onSwitchTask={switchTask}
-          onStopRunning={() => runningEntry && stopEntry(runningEntry.id)}
-          onOpenProjects={() => setProjectsOpen(true)}
-          onLoadSample={() => {
-            loadSample();
-            showToast('Loaded sample day — notice P1 & P2 consolidate cleanly on the right');
+      {/* Main Content (centered vertically when compact, drag handle to reposition) */}
+      <main
+        ref={mainAreaRef}
+        className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 py-4 sm:px-6"
+      >
+        <div
+          ref={workspaceRef}
+          style={{
+            transform: effectiveOffsetY !== 0 ? `translateY(${effectiveOffsetY}px)` : undefined,
           }}
-          quickInputRef={quickInputRef}
-        />
+          className={`my-auto w-full space-y-4 ${isDraggingLayout ? 'select-none' : 'transition-transform duration-150 ease-out'}`}
+        >
+          {/* Subtle Drag Handle */}
+          <div className="flex items-center justify-center gap-2">
+            <div
+              role="slider"
+              aria-label="Drag vertically to reposition workspace"
+              aria-valuenow={effectiveOffsetY}
+              tabIndex={0}
+              onPointerDown={handleDragStart}
+              onDoubleClick={() => setSavedOffsetY(0)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSavedOffsetY((v) => Math.max(-maxTravelY, v - 20));
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSavedOffsetY((v) => Math.min(maxTravelY, v + 20));
+                } else if (e.key === '0' || e.key === 'Escape') {
+                  setSavedOffsetY(0);
+                }
+              }}
+              title="Drag to move workspace up or down · Double-click to center"
+              className="group inline-flex cursor-grab items-center gap-1.5 rounded-full border border-transparent px-3 py-0.5 text-slate-300 transition hover:border-slate-200 hover:bg-white hover:text-slate-500 hover:shadow-xs active:cursor-grabbing dark:text-slate-700 dark:hover:border-slate-800 dark:hover:bg-slate-900 dark:hover:text-slate-400"
+            >
+              <GripHorizontal className="h-4 w-4" />
+              <span className="hidden text-[11px] font-medium group-hover:inline">
+                Drag to position
+              </span>
+            </div>
+            {effectiveOffsetY !== 0 && (
+              <button
+                type="button"
+                onClick={() => setSavedOffsetY(0)}
+                className="rounded-full px-2 py-0.5 text-[11px] font-medium text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                Center
+              </button>
+            )}
+          </div>
 
-        <div className="grid flex-1 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)] lg:items-stretch">
-          <TimeLogTable
-            entries={data.entries}
+          <QuickSwitchBar
             projects={data.projects}
-            settings={data.settings}
-            nowMs={nowMs}
-            highlightedProjectId={highlightedProjectId}
-            highlightedEntryId={highlightedEntryId}
-            onUpdateEntry={updateEntry}
-            onDeleteEntry={deleteEntry}
-            onStopEntry={(id) => stopEntry(id)}
-            onReopenEntry={(id) => {
-              reopenEntry(id);
-              showToast('Reopened entry timer');
+            runningEntry={runningEntry}
+            onSwitchTask={switchTask}
+            onStopRunning={() => runningEntry && stopEntry(runningEntry.id)}
+            onOpenProjects={() => setProjectsOpen(true)}
+            onLoadSample={() => {
+              loadSample();
+              showToast('Loaded sample day — notice P1 & P2 consolidate cleanly on the right');
             }}
-            onResumeTask={switchTask}
-            onInsertManualEntry={addManualEntry}
-            onAddTaskCodeInline={(projectId, code, label) => {
-              const tc = addTaskCode(projectId, { code, label });
-              return tc.id;
-            }}
-            onShowToast={showToast}
+            quickInputRef={quickInputRef}
           />
 
-          <ConsolidatedSummary
-            entries={data.entries}
-            projects={data.projects}
-            settings={data.settings}
-            nowMs={nowMs}
-            onHighlightProject={setHighlightedProjectId}
-            onHighlightEntry={setHighlightedEntryId}
-          />
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
+            <TimeLogTable
+              entries={data.entries}
+              projects={data.projects}
+              settings={data.settings}
+              nowMs={nowMs}
+              highlightedProjectId={highlightedProjectId}
+              highlightedEntryId={highlightedEntryId}
+              onUpdateEntry={updateEntry}
+              onDeleteEntry={deleteEntry}
+              onStopEntry={(id) => stopEntry(id)}
+              onReopenEntry={(id) => {
+                reopenEntry(id);
+                showToast('Reopened entry timer');
+              }}
+              onResumeTask={switchTask}
+              onInsertManualEntry={addManualEntry}
+              onAddTaskCodeInline={(projectId, code, label) => {
+                const tc = addTaskCode(projectId, { code, label });
+                return tc.id;
+              }}
+              onShowToast={showToast}
+            />
+
+            <ConsolidatedSummary
+              entries={data.entries}
+              projects={data.projects}
+              settings={data.settings}
+              nowMs={nowMs}
+              onHighlightProject={setHighlightedProjectId}
+              onHighlightEntry={setHighlightedEntryId}
+            />
+          </div>
         </div>
       </main>
 
