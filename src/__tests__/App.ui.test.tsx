@@ -64,6 +64,24 @@ describe('TimeFlow Complete UX & Integration Tests', () => {
     // Clicking ENG-104 again while running should not create a duplicate running entry
     fireEvent.click(engBtn);
     expect(screen.getAllByText('Running')).toHaveLength(1);
+
+    // Stop the timer and resume it directly from the row Resume button (no Ctrl+Z needed)
+    fireEvent.click(screen.getByRole('button', { name: /Stop Timer/i }));
+    expect(screen.queryByText('Running')).not.toBeInTheDocument();
+    const resumeRowBtn = screen.getAllByRole('button', { name: /^Resume Apollo Portal entry$/i })[0];
+    fireEvent.click(resumeRowBtn);
+    expect(screen.getByText('Running')).toBeInTheDocument();
+  });
+
+  it('expands even a single-code project when clicked in the left sidebar', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+
+    // Team & Admin has only 1 task code (INT-001); clicking the project expands it rather than starting
+    expect(screen.queryByRole('button', { name: /INT-001/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle(/Expand Team & Admin/i));
+    expect(screen.getByRole('button', { name: /INT-001/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Stop Timer/i })).not.toBeInTheDocument();
   });
 
   it('renders dedicated Timesheet Summary destination with Daily Grid and Copy', () => {

@@ -258,9 +258,9 @@ export function App() {
       />
 
       {/* Main Workspace */}
-      <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-[#18181b]">
-        {/* Primary Top Navigation Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-black/[0.06] px-8 lg:px-12 dark:border-white/[0.06]">
+      <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-[#19191d]">
+        {/* Primary Top Navigation Bar (continuous h-14 hairline aligned with sidebar) */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-black/[0.06] px-6 lg:px-10 dark:border-white/[0.06]">
           <div className="flex items-center gap-3">
             {sidebarCollapsed && (
               <button
@@ -276,7 +276,10 @@ export function App() {
             )}
 
             {/* Two-Destination Workspace Switcher */}
-            <nav aria-label="Workspace views" className="inline-flex rounded-lg bg-black/[0.045] p-1 dark:bg-white/[0.05]">
+            <nav
+              aria-label="Workspace views"
+              className="inline-flex rounded-lg bg-black/[0.045] p-1 dark:bg-white/[0.05]"
+            >
               <button
                 type="button"
                 onClick={() => setActiveTab('log')}
@@ -337,67 +340,67 @@ export function App() {
           </div>
         </header>
 
-        {/* Authoritative Active Timer Bar */}
-        {(runningEntry || hasProjects) && (
-          <div
-            aria-label="Active timer"
-            className={`shrink-0 border-b px-8 py-3 lg:px-12 ${
-              runningEntry
-                ? 'border-emerald-500/20 bg-emerald-500/[0.06] dark:border-emerald-500/15 dark:bg-emerald-500/[0.07]'
-                : 'border-black/[0.05] bg-black/[0.015] dark:border-white/[0.05] dark:bg-white/[0.015]'
-            }`}
-          >
-            {runningEntry ? (
-              <div className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                    Tracking
-                  </span>
-                  <div className="min-w-0">
-                    <span className="text-[15px] font-semibold text-neutral-900 dark:text-white">
-                      {runningProject?.name ?? runningEntry.projectNameSnapshot ?? 'Unassigned entry'}
-                    </span>
-                    {(runningTaskCode || runningEntry.taskCodeSnapshot) && (
-                      <span className="ml-2 text-sm text-neutral-600 dark:text-neutral-300">
-                        {runningTaskCode?.code ?? runningEntry.taskCodeSnapshot}
-                        {(runningTaskCode?.label || runningEntry.taskLabelSnapshot) && (
-                          <span className="text-neutral-400 dark:text-neutral-500">
-                            {' '}
-                            — {runningTaskCode?.label ?? runningEntry.taskLabelSnapshot}
+        {/* Main Workspace Content (centered horizontally & balanced slightly above vertical middle) */}
+        <main className="flex flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 py-8 pb-[8vh] lg:px-12">
+          <div className="mx-auto my-auto w-full max-w-[960px] space-y-6">
+            {/* Authoritative Active Timer Bar */}
+            {(runningEntry || hasProjects) && (
+              <div
+                aria-label="Active timer"
+                className={`rounded-xl px-4 py-3 transition ${
+                  runningEntry
+                    ? 'bg-emerald-500/[0.08] ring-1 ring-emerald-500/20 dark:bg-emerald-500/[0.09]'
+                    : 'bg-black/[0.025] dark:bg-white/[0.03]'
+                }`}
+              >
+                {runningEntry ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                        <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                        Tracking
+                      </span>
+                      <div className="min-w-0">
+                        <span className="text-[15px] font-semibold text-neutral-900 dark:text-white">
+                          {runningProject?.name ?? runningEntry.projectNameSnapshot ?? 'Unassigned entry'}
+                        </span>
+                        {(runningTaskCode || runningEntry.taskCodeSnapshot) && (
+                          <span className="ml-2 text-sm text-neutral-600 dark:text-neutral-300">
+                            {runningTaskCode?.code ?? runningEntry.taskCodeSnapshot}
+                            {(runningTaskCode?.label || runningEntry.taskLabelSnapshot) && (
+                              <span className="text-neutral-400 dark:text-neutral-500">
+                                {' '}
+                                — {runningTaskCode?.label ?? runningEntry.taskLabelSnapshot}
+                              </span>
+                            )}
                           </span>
                         )}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                      </div>
+                    </div>
 
-                <div className="flex items-center gap-4">
-                  <span className="tabular-nums text-lg font-semibold text-emerald-800 dark:text-emerald-200">
-                    {formatLiveClock(runningElapsedSecs)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleStopWithFeedback(runningEntry.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
-                  >
-                    <Square className="h-3 w-3 fill-current" />
-                    Stop Timer
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex w-full max-w-[960px] items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-                <Clock className="h-3.5 w-3.5" />
-                <span>No timer running — select a project or task in the sidebar to start.</span>
+                    <div className="flex items-center gap-4">
+                      <span className="tabular-nums text-lg font-semibold text-emerald-800 dark:text-emerald-200">
+                        {formatLiveClock(runningElapsedSecs)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStopWithFeedback(runningEntry.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                        Stop Timer
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>No timer running — select a project or task in the sidebar to start.</span>
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
 
-        {/* Main Workspace Content */}
-        <main className="flex-1 overflow-y-auto px-8 py-8 lg:px-12">
-          <div className="w-full space-y-6">
             {/* Overnight / Long-Running Timer Guardrail */}
             {runningEntry && staleTimerInfo && (
               <div

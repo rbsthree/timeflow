@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Plus,
+  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { consolidateEntries } from '../domain/consolidation';
@@ -210,7 +211,7 @@ function NoteCellInput({ value, inputRef, onChange }: NoteCellInputProps) {
             e.currentTarget.blur();
           }
         }}
-        className="w-full min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] text-neutral-700 placeholder-neutral-400 outline-none transition hover:bg-black/[0.04] focus:bg-white focus:ring-1 focus:ring-black/20 dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:bg-white/[0.05] dark:focus:bg-[#232329] dark:focus:ring-white/20"
+        className="w-full min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-[14px] text-neutral-700 placeholder-neutral-400 placeholder:text-center outline-none transition hover:bg-black/[0.04] focus:bg-white focus:ring-1 focus:ring-black/20 dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:bg-white/[0.05] dark:focus:bg-[#232329] dark:focus:ring-white/20"
       />
 
       {showBubble &&
@@ -249,7 +250,7 @@ function splitDayTitle(dateKey: string, todayKey: string): { primary: string; se
 }
 
 const LOG_GRID_COLS =
-  'md:grid-cols-[minmax(155px,1.15fr)_minmax(180px,1.35fr)_96px_96px_92px_minmax(170px,1.3fr)_40px]';
+  'md:grid-cols-[minmax(120px,1.15fr)_minmax(130px,1.25fr)_88px_88px_72px_minmax(120px,1.25fr)_68px]';
 
 export function TimeLogTable({
   entries,
@@ -454,23 +455,22 @@ export function TimeLogTable({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <div className="min-w-[820px]">
-                {/* Column Subheader */}
-                <div
-                  className={`hidden grid-cols-1 items-center gap-3 border-b border-black/[0.05] py-2.5 text-xs font-medium text-neutral-500 md:grid ${LOG_GRID_COLS} dark:border-white/[0.05] dark:text-neutral-400`}
-                >
-                  <span>Project</span>
-                  <span>Task Code</span>
-                  <span className="text-center">Start</span>
-                  <span className="text-center">End</span>
-                  <span className="text-right">Duration</span>
-                  <span className="text-center">Notes</span>
-                  <span className="sr-only">Delete</span>
-                </div>
+            <div className="w-full">
+              {/* Column Subheader */}
+              <div
+                className={`hidden grid-cols-1 items-center gap-2 border-b border-black/[0.05] px-2 py-2.5 text-xs font-medium text-neutral-500 md:grid ${LOG_GRID_COLS} dark:border-white/[0.05] dark:text-neutral-400`}
+              >
+                <span>Project</span>
+                <span>Task Code</span>
+                <span className="text-center">Start</span>
+                <span className="text-center">End</span>
+                <span className="text-right">Duration</span>
+                <span className="text-center">Notes</span>
+                <span className="sr-only">Actions</span>
+              </div>
 
-                {/* Entries */}
-                <div className="divide-y divide-black/[0.045] dark:divide-white/[0.05]">
+              {/* Entries */}
+              <div className="divide-y divide-black/[0.045] dark:divide-white/[0.05]">
                   {day.entries.map((entry) => {
                     const project = entry.projectId ? projectMap.get(entry.projectId) : undefined;
                     const projectDisplayName =
@@ -507,15 +507,15 @@ export function TimeLogTable({
                     return (
                       <div
                         key={entry.id}
-                        className={`group relative -mx-2 rounded-lg px-2 py-3 transition ${
+                        className={`group relative rounded-lg px-2 py-3 transition ${
                           overlap
                             ? 'bg-rose-500/[0.05]'
                             : isRunning
-                              ? 'bg-emerald-500/[0.06] ring-1 ring-emerald-500/20'
+                              ? 'bg-emerald-500/[0.06] ring-1 ring-inset ring-emerald-500/20'
                               : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'
                         }`}
                       >
-                        <div className={`grid grid-cols-1 items-center gap-3 ${LOG_GRID_COLS}`}>
+                        <div className={`grid grid-cols-1 items-center gap-2 ${LOG_GRID_COLS}`}>
                           {/* Editable Project (supports saved Projects OR temporary one-time entry) */}
                           <div className="min-w-0">
                             <SearchableCombobox
@@ -671,8 +671,19 @@ export function TimeLogTable({
                             onChange={(next) => onUpdateEntry(entry.id, { notes: next })}
                           />
 
-                          {/* Accessible Delete */}
-                          <div className="flex shrink-0 items-center justify-end">
+                          {/* Accessible Resume & Delete */}
+                          <div className="flex shrink-0 items-center justify-end gap-0.5">
+                            {!isRunning && (
+                              <button
+                                type="button"
+                                onClick={() => onReopenEntry(entry.id)}
+                                title="Resume this entry (continue timer)"
+                                aria-label={`Resume ${projectDisplayName} entry`}
+                                className="rounded-md p-1.5 text-neutral-400 transition hover:bg-black/[0.06] hover:text-neutral-900 focus:text-neutral-900 dark:text-neutral-500 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
@@ -683,7 +694,7 @@ export function TimeLogTable({
                               aria-label={`Delete ${projectDisplayName} entry`}
                               className="rounded-md p-1.5 text-neutral-400 transition hover:bg-rose-500/10 hover:text-rose-600 focus:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400"
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </div>
@@ -732,7 +743,6 @@ export function TimeLogTable({
                   })}
                 </div>
               </div>
-            </div>
           </section>
         );
       })}

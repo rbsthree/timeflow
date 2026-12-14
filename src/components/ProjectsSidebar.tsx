@@ -5,7 +5,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Clock,
   HelpCircle,
   Moon,
   PanelLeftClose,
@@ -17,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Project, TaskCode, ThemeMode, TimeEntry } from '../domain/types';
+import { TimeFlowLogo } from './TimeFlowLogo';
 
 const EXPANDED_STORAGE_KEY = 'timeflow.expandedProjects.v1';
 const SIDEBAR_WIDTH_KEY = 'timeflow.sidebarWidth.v1';
@@ -236,12 +236,12 @@ export function ProjectsSidebar({
     <aside
       aria-label="Projects sidebar"
       style={{ width: `${sidebarWidth}px` }}
-      className={`relative flex h-full shrink-0 flex-col border-r border-black/[0.07] bg-[#f5f5f7] dark:border-white/[0.07] dark:bg-[#131316] ${
+      className={`relative flex h-full shrink-0 flex-col border-r border-black/[0.06] bg-[#f7f7f8] dark:border-white/[0.06] dark:bg-[#141417] ${
         resizing ? 'select-none' : ''
       }`}
     >
-      {/* Top-Left TimeFlow Brand Menu + Collapse */}
-      <div className="relative flex h-14 items-center justify-between px-4">
+      {/* Top-Left TimeFlow Brand Menu + Collapse (aligned h-14 border-b with main header) */}
+      <div className="relative flex h-14 shrink-0 items-center justify-between border-b border-black/[0.06] px-4 dark:border-white/[0.06]">
         <div className="relative" ref={brandMenuRef}>
           <button
             type="button"
@@ -250,9 +250,7 @@ export function ProjectsSidebar({
             aria-expanded={brandMenuOpen}
             className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
           >
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900">
-              <Clock className="h-4 w-4" />
-            </div>
+            <TimeFlowLogo className="h-7 w-7" />
             <span className="text-[15px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
               TimeFlow
             </span>
@@ -321,7 +319,7 @@ export function ProjectsSidebar({
       </div>
 
       {/* Mode Header: Normal Tracking vs Manage Projects */}
-      <div className="px-4 pt-1 pb-2">
+      <div className="px-4 pt-3 pb-2">
         {manageMode ? (
           <div className="flex items-center justify-between rounded-lg bg-white px-3 py-2 ring-1 ring-black/[0.07] dark:bg-[#1c1c21] dark:ring-white/[0.08]">
             <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
@@ -650,7 +648,6 @@ export function ProjectsSidebar({
           filteredProjects.map((project) => {
             const activeCodes = project.taskCodes.filter((tc) => !tc.archived);
             const hasCodes = activeCodes.length > 0;
-            const hasMultipleCodes = activeCodes.length > 1;
             const isExpanded = expandedIds.has(project.id) || filter.trim().length > 0;
             const isRunningProject = runningEntry?.projectId === project.id;
 
@@ -658,7 +655,7 @@ export function ProjectsSidebar({
               <div key={project.id} className="space-y-0.5">
                 <div
                   className={`group flex items-center gap-1 rounded-lg px-2 py-2 transition ${
-                    isRunningProject && !hasMultipleCodes
+                    isRunningProject && !hasCodes
                       ? 'bg-emerald-500/[0.11] text-emerald-950 ring-1 ring-emerald-500/25 dark:bg-emerald-500/[0.14] dark:text-emerald-100'
                       : 'hover:bg-black/[0.045] dark:hover:bg-white/[0.05]'
                   }`}
@@ -684,15 +681,15 @@ export function ProjectsSidebar({
                   <button
                     type="button"
                     onClick={() => {
-                      if (hasMultipleCodes) {
+                      if (hasCodes) {
                         toggleExpand(project.id);
                       } else {
-                        onSwitchTask(project.id, activeCodes[0]?.id ?? null);
+                        onSwitchTask(project.id, null);
                       }
                     }}
                     title={
-                      hasMultipleCodes
-                        ? `Expand ${project.name} to pick a task code`
+                      hasCodes
+                        ? `Expand ${project.name} to view task codes`
                         : `Start tracking ${project.name}`
                     }
                     className="flex min-w-0 flex-1 items-center justify-between gap-2 pr-1 text-left"
@@ -701,20 +698,14 @@ export function ProjectsSidebar({
                       <span className="block truncate text-[14px] font-medium text-neutral-900 dark:text-neutral-100">
                         {project.name}
                       </span>
-                      {!isExpanded && activeCodes.length === 1 && (
-                        <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">
-                          {activeCodes[0].code}
-                          {activeCodes[0].label ? ` · ${activeCodes[0].label}` : ''}
-                        </span>
-                      )}
                     </span>
 
-                    {isRunningProject && !hasMultipleCodes ? (
+                    {isRunningProject && !hasCodes ? (
                       <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                         <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                         Active
                       </span>
-                    ) : !hasMultipleCodes ? (
+                    ) : !hasCodes ? (
                       <span className="shrink-0 text-xs font-medium text-neutral-400 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 dark:text-neutral-400">
                         Start
                       </span>
