@@ -114,9 +114,9 @@ export function ConsolidatedSummary({
   };
 
   return (
-    <aside className="sticky top-4 rounded-xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <aside className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white shadow-xs lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] dark:border-slate-800 dark:bg-slate-900">
       {/* Header */}
-      <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+      <div className="border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-indigo-500" />
@@ -215,9 +215,9 @@ export function ConsolidatedSummary({
       </div>
 
       {/* Consolidated Project List */}
-      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
         {result.projects.length === 0 ? (
-          <div className="px-4 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+          <div className="flex h-full min-h-[240px] items-center justify-center px-4 py-12 text-center text-xs text-slate-400 dark:text-slate-500">
             No logged entries for this period.
           </div>
         ) : (
@@ -230,7 +230,7 @@ export function ConsolidatedSummary({
                 key={proj.projectId}
                 onMouseEnter={() => onHighlightProject(proj.projectId)}
                 onMouseLeave={() => onHighlightProject(null)}
-                className="px-4 py-3 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                className="px-5 py-3.5 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
               >
                 {/* Project Row */}
                 <button
@@ -338,7 +338,7 @@ export function ConsolidatedSummary({
 
       {/* Grand Total Footer */}
       {result.projects.length > 0 && (
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-3 rounded-b-xl dark:border-slate-800 dark:bg-slate-900/90">
+        <div className="mt-auto flex items-center justify-between rounded-b-xl border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
           <div>
             <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
               Total ({result.projects.length}{' '}

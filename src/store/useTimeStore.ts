@@ -9,6 +9,7 @@ import {
   HISTORY_STORAGE_KEY,
   insertManualEntry,
   redoHistory,
+  reopenStoppedEntry,
   STORAGE_KEY,
   stopRunningEntry,
   switchToProjectTask,
@@ -83,6 +84,13 @@ export function useTimeStore() {
   const stopEntry = useCallback(
     (entryId?: string) => {
       mutate((draft) => stopRunningEntry(draft, entryId, Date.now()));
+    },
+    [mutate],
+  );
+
+  const reopenEntry = useCallback(
+    (entryId: string) => {
+      mutate((draft) => reopenStoppedEntry(draft, entryId, Date.now()));
     },
     [mutate],
   );
@@ -252,6 +260,7 @@ export function useTimeStore() {
     redo,
     switchTask,
     stopEntry,
+    reopenEntry,
     addManualEntry,
     updateEntry,
     deleteEntry,

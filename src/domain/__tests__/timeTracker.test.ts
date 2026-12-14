@@ -7,6 +7,8 @@ import {
   createDefaultData,
   createProject,
   redoHistory,
+  reopenStoppedEntry,
+  stopRunningEntry,
   switchToProjectTask,
   undoHistory,
   type HistoryState,
@@ -172,5 +174,23 @@ describe('timeStore switching and undo/redo', () => {
 
     history = redoHistory(history);
     expect(history.present.entries).toHaveLength(2);
+  });
+
+  it('reopens an accidentally stopped entry without creating a new block', () => {
+    let data = createDefaultData();
+    const created = createProject(data, { name: 'P1' });
+    data = created.data;
+    const t1 = 1_700_000_000_000;
+    const t2 = t1 + 600_000;
+
+    data = switchToProjectTask(data, created.project.id, null, t1);
+    const entryId = data.entries[0].id;
+    data = stopRunningEntry(data, entryId, t2);
+    expect(data.entries[0].endTimeMs).toBe(t2);
+
+    data = reopenStoppedEntry(data, entryId, t2 + 5_000);
+    expect(data.entries).toHaveLength(1);
+    expect(data.entries[0].endTimeMs).toBeNull();
+    expect(data.entries[0].startTimeMs).toBe(t1);
   });
 });

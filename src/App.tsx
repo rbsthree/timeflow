@@ -4,7 +4,9 @@ import {
   FolderKanban,
   HelpCircle,
   Moon,
+  Play,
   Redo2,
+  RotateCcw,
   Settings,
   Square,
   Sun,
@@ -16,7 +18,7 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { QuickSwitchBar } from './components/QuickSwitchBar';
 import { SettingsAndBackupModal } from './components/SettingsAndBackupModal';
 import { TimeLogTable } from './components/TimeLogTable';
-import { formatLiveClock } from './domain/timeParser';
+import { formatLiveClock, formatTimeDisplay, toDateKey } from './domain/timeParser';
 import { useTimeStore } from './store/useTimeStore';
 
 export function App() {
@@ -28,6 +30,7 @@ export function App() {
     redo,
     switchTask,
     stopEntry,
+    reopenEntry,
     addManualEntry,
     updateEntry,
     deleteEntry,
@@ -70,6 +73,31 @@ export function App() {
         ? runningProject.taskCodes.find((tc) => tc.id === runningEntry.taskCodeId)
         : undefined,
     [runningEntry, runningProject],
+  );
+
+  const lastStoppedToday = useMemo(() => {
+    if (runningEntry) return null;
+    const todayKey = toDateKey(nowMs);
+    const completedToday = data.entries
+      .filter((e) => e.dateKey === todayKey && e.endTimeMs !== null)
+      .sort((a, b) => (b.endTimeMs ?? 0) - (a.endTimeMs ?? 0));
+    return completedToday[0] ?? null;
+  }, [runningEntry, data.entries, nowMs]);
+
+  const lastStoppedProject = useMemo(
+    () =>
+      lastStoppedToday
+        ? data.projects.find((p) => p.id === lastStoppedToday.projectId)
+        : undefined,
+    [lastStoppedToday, data.projects],
+  );
+
+  const lastStoppedTaskCode = useMemo(
+    () =>
+      lastStoppedToday && lastStoppedToday.taskCodeId && lastStoppedProject
+        ? lastStoppedProject.taskCodes.find((tc) => tc.id === lastStoppedToday.taskCodeId)
+        : undefined,
+    [lastStoppedToday, lastStoppedProject],
   );
 
   const showToast = useCallback((msg: string) => {
@@ -129,23 +157,23 @@ export function App() {
     : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
       {/* Top Header */}
       <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
                 <Clock className="h-4 w-4" />
               </div>
-              <span className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
+              <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
                 TimeFlow
               </span>
             </div>
 
-            {/* Live Running Pill */}
+            {/* Live Running Pill OR Instant Resume Pill */}
             {runningEntry ? (
-              <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-50 px-3 py-1 text-xs dark:border-emerald-500/30 dark:bg-emerald-950/50">
+              <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-50 px-3.5 py-1.5 text-xs dark:border-emerald-500/30 dark:bg-emerald-950/50">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                 <span className="font-medium text-emerald-900 dark:text-emerald-100">
                   {runningProject?.name ?? 'Project'}
@@ -161,10 +189,46 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => stopEntry(runningEntry.id)}
-                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-medium text-white transition hover:bg-emerald-700"
+                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-emerald-700"
                 >
                   <Square className="h-2.5 w-2.5 fill-current" />
                   Stop
+                </button>
+              </div>
+            ) : lastStoppedToday ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-full border border-slate-200 bg-slate-100/80 px-3.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800/80">
+                <span className="text-slate-500 dark:text-slate-400">
+                  Last:{' '}
+                  <strong className="font-medium text-slate-800 dark:text-slate-200">
+                    {lastStoppedProject?.name ?? 'Project'}
+                  </strong>
+                  {lastStoppedTaskCode ? ` · ${lastStoppedTaskCode.code}` : ''}{' '}
+                  <span className="tabular-nums text-[11px]">
+                    (stopped {formatTimeDisplay(lastStoppedToday.endTimeMs, data.settings.timeFormat)})
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    reopenEntry(lastStoppedToday.id);
+                    showToast('Resumed previous block');
+                  }}
+                  title="Continue the same entry (removes End Time as if you hadn't stopped)"
+                  className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-indigo-700"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  Resume Block
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    switchTask(lastStoppedToday.projectId, lastStoppedToday.taskCodeId)
+                  }
+                  title="Start a brand-new block right now with this project & code"
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600"
+                >
+                  <Play className="h-2.5 w-2.5 fill-current" />
+                  Start New
                 </button>
               </div>
             ) : (
@@ -246,7 +310,7 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-[1380px] space-y-4 px-4 py-4 sm:px-6">
+      <main className="mx-auto flex w-full max-w-[1520px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
         <QuickSwitchBar
           projects={data.projects}
           runningEntry={runningEntry}
@@ -260,7 +324,7 @@ export function App() {
           quickInputRef={quickInputRef}
         />
 
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
+        <div className="grid flex-1 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)] lg:items-stretch">
           <TimeLogTable
             entries={data.entries}
             projects={data.projects}
@@ -271,6 +335,10 @@ export function App() {
             onUpdateEntry={updateEntry}
             onDeleteEntry={deleteEntry}
             onStopEntry={(id) => stopEntry(id)}
+            onReopenEntry={(id) => {
+              reopenEntry(id);
+              showToast('Reopened entry timer');
+            }}
             onResumeTask={switchTask}
             onInsertManualEntry={addManualEntry}
             onAddTaskCodeInline={(projectId, code, label) => {

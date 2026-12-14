@@ -139,6 +139,27 @@ export function stopRunningEntry(
   };
 }
 
+export function reopenStoppedEntry(data: AppData, entryId: string, nowMs: number = Date.now()): AppData {
+  return {
+    ...data,
+    entries: data.entries.map((entry) => {
+      if (entry.id === entryId) {
+        return {
+          ...entry,
+          endTimeMs: null,
+        };
+      }
+      if (data.settings.autoCloseRunningOnSwitch && entry.endTimeMs === null) {
+        return {
+          ...entry,
+          endTimeMs: Math.max(entry.startTimeMs, nowMs),
+        };
+      }
+      return entry;
+    }),
+  };
+}
+
 export function insertManualEntry(
   data: AppData,
   options: {

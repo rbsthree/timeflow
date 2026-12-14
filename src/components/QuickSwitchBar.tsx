@@ -132,7 +132,7 @@ export function QuickSwitchBar({
   }
 
   return (
-    <div className="rounded-xl border border-slate-200/90 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center gap-2">
         {/* Pinned Favorite Quick-Switch Buttons */}
         {pinnedProjects.length > 0 && (
