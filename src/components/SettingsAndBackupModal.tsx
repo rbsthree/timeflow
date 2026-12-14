@@ -175,6 +175,20 @@ export function SettingsAndBackupModal({
                 ))}
               </div>
             </div>
+
+            <label className="flex cursor-pointer items-center justify-between gap-3 pt-1">
+              <span className="font-medium text-neutral-700 dark:text-neutral-200">
+                Include active live timer in summary totals
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.includeLiveTimerInSummary}
+                onChange={(e) =>
+                  onUpdateSettings({ includeLiveTimerInSummary: e.target.checked })
+                }
+                className="h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-500 dark:border-neutral-600"
+              />
+            </label>
           </div>
 
           {/* Export & Backup */}

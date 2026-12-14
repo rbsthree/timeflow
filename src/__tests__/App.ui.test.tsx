@@ -10,12 +10,21 @@ describe('TimeFlow App UI integration', () => {
     localStorage.clear();
   });
 
-  it('loads sample day, consolidates repeated projects, and switches to Week Grid', () => {
+  it('loads sample day, opens Summary sidebar collapsed to total, expands projects, and switches to Week Grid', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /try sample day/i }));
 
+    // Summary sidebar starts closed; open it from header
+    fireEvent.click(screen.getByRole('button', { name: /Summary/i }));
     expect(screen.getByText('Timesheet Summary')).toBeInTheDocument();
-    expect(screen.getAllByText('2 blocks merged')).toHaveLength(2);
+
+    // Collapsed at total level first (only Total card shown until expanded)
+    const totalCard = screen.getByRole('button', { name: /Total \(3 projects\)/i });
+    expect(totalCard).toHaveAttribute('aria-expanded', 'false');
+
+    // Expand to reveal consolidated projects
+    fireEvent.click(totalCard);
+    expect(totalCard).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Week' }));
     fireEvent.click(screen.getByRole('button', { name: 'Week Grid' }));
@@ -29,7 +38,7 @@ describe('TimeFlow App UI integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /try sample day/i }));
 
     // Start Apollo Portal
-    const favButton = screen.getByTitle(/Switch to Apollo Portal/i);
+    const favButton = screen.getByTitle(/Start Apollo Portal/i);
     fireEvent.click(favButton);
 
     // Stop it from header
@@ -121,10 +130,10 @@ describe('TimeFlow App UI integration', () => {
     expect(screen.queryByText('Overlap detected')).not.toBeInTheDocument();
   });
 
-  it('closes Projects & Codes drawer when clicking backdrop or pressing Escape', () => {
+  it('closes Projects drawer when clicking backdrop or pressing Escape', () => {
     localStorage.removeItem(HISTORY_STORAGE_KEY);
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Projects & Codes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Projects$/i }));
     expect(screen.getByText('Projects & Task Codes')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });

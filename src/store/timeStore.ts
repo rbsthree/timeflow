@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   roundingMode: 'exact_sum_then_round',
   timeFormat: '12h',
   autoCloseRunningOnSwitch: true,
+  includeLiveTimerInSummary: true,
   theme: 'light',
   weekStartsOn: 1,
 };
@@ -357,6 +358,10 @@ export function validateImportedData(raw: unknown): AppData | null {
       autoCloseRunningOnSwitch:
         typeof settingsRaw.autoCloseRunningOnSwitch === 'boolean'
           ? settingsRaw.autoCloseRunningOnSwitch
+          : true,
+      includeLiveTimerInSummary:
+        typeof settingsRaw.includeLiveTimerInSummary === 'boolean'
+          ? settingsRaw.includeLiveTimerInSummary
           : true,
       theme: settingsRaw.theme === 'dark' ? 'dark' : 'light',
       weekStartsOn: settingsRaw.weekStartsOn === 0 ? 0 : 1,

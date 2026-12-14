@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  CornerDownLeft,
   Play,
   Plus,
   RotateCcw,
@@ -145,7 +144,7 @@ function TimeCellInput({
 }
 
 const LOG_GRID_COLS =
-  'md:grid-cols-[minmax(145px,1.15fr)_minmax(180px,1.4fr)_86px_86px_68px_minmax(110px,1.1fr)_124px]';
+  'md:grid-cols-[minmax(150px,1.2fr)_minmax(185px,1.4fr)_90px_90px_68px_minmax(130px,1.2fr)_92px]';
 
 export function TimeLogTable({
   entries,
@@ -314,12 +313,12 @@ export function TimeLogTable({
                 className={`hidden grid-cols-1 items-center gap-2.5 border-b border-neutral-100 px-5 py-2 text-xs font-medium text-neutral-400 md:grid ${LOG_GRID_COLS} dark:border-neutral-800/80 dark:text-neutral-500`}
               >
                 <span>Project</span>
-                <span>Task Code (CCN)</span>
+                <span>Task Code</span>
                 <span>Start</span>
                 <span>End</span>
                 <span className="text-right">Hours</span>
                 <span>Notes</span>
-                <span className="text-right">Actions</span>
+                <span className="sr-only">Actions</span>
               </div>
 
               {/* Entries */}
@@ -523,8 +522,8 @@ export function TimeLogTable({
                           />
                         </div>
 
-                        {/* Row Actions */}
-                        <div className="flex shrink-0 items-center justify-end gap-1 text-neutral-400 transition group-hover:text-neutral-600 dark:text-neutral-500 dark:group-hover:text-neutral-300">
+                        {/* Row Actions (quiet until hover/focus) */}
+                        <div className="flex shrink-0 items-center justify-end gap-0.5 text-neutral-400 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 dark:text-neutral-500">
                           {!isRunning && (
                             <>
                               <button
@@ -545,14 +544,6 @@ export function TimeLogTable({
                               </button>
                             </>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => handleInsertAbove(entry)}
-                            title="Insert blank row above (Shift+Enter)"
-                            className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
-                          >
-                            <CornerDownLeft className="h-3.5 w-3.5" />
-                          </button>
                           <button
                             type="button"
                             onClick={() => onDeleteEntry(entry.id)}

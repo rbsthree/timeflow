@@ -5,8 +5,8 @@ import {
   FolderKanban,
   GripHorizontal,
   HelpCircle,
+  Layers,
   Moon,
-  Play,
   Redo2,
   RotateCcw,
   Settings,
@@ -20,6 +20,7 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { QuickSwitchBar } from './components/QuickSwitchBar';
 import { SettingsAndBackupModal } from './components/SettingsAndBackupModal';
 import { TimeLogTable } from './components/TimeLogTable';
+import { consolidateEntries } from './domain/consolidation';
 import {
   formatDurationExact,
   formatLiveClock,
@@ -57,6 +58,7 @@ export function App() {
     recordBackupNow,
   } = useTimeStore();
 
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -102,6 +104,44 @@ export function App() {
     [runningEntry, runningProject],
   );
 
+  const todayKey = toDateKey(nowMs);
+
+  const todaySummary = useMemo(
+    () =>
+      consolidateEntries({
+        entries: data.entries,
+        projects: data.projects,
+        roundingMode: data.settings.roundingMode,
+        startDateKey: todayKey,
+        endDateKey: todayKey,
+        includeLiveRunningNowMs: data.settings.includeLiveTimerInSummary ? nowMs : null,
+      }),
+    [
+      data.entries,
+      data.projects,
+      data.settings.roundingMode,
+      data.settings.includeLiveTimerInSummary,
+      todayKey,
+      nowMs,
+    ],
+  );
+
+  const lastStoppedToday = useMemo(() => {
+    if (runningEntry) return null;
+    const completedToday = data.entries
+      .filter((e) => e.dateKey === todayKey && e.endTimeMs !== null)
+      .sort((a, b) => (b.endTimeMs ?? 0) - (a.endTimeMs ?? 0));
+    return completedToday[0] ?? null;
+  }, [runningEntry, data.entries, todayKey]);
+
+  const lastStoppedProject = useMemo(
+    () =>
+      lastStoppedToday
+        ? data.projects.find((p) => p.id === lastStoppedToday.projectId)
+        : undefined,
+    [lastStoppedToday, data.projects],
+  );
+
   const staleTimerInfo = useMemo(() => {
     if (!runningEntry || dismissedStaleIds.has(runningEntry.id)) return null;
     return getStaleTimerInfo(runningEntry.dateKey, runningEntry.startTimeMs, nowMs);
@@ -118,31 +158,6 @@ export function App() {
     if (!lastBackupAt) return true;
     return nowMs - lastBackupAt > 7 * 24 * 3600 * 1000;
   }, [data.entries.length, lastBackupAt, nowMs]);
-
-  const lastStoppedToday = useMemo(() => {
-    if (runningEntry) return null;
-    const todayKey = toDateKey(nowMs);
-    const completedToday = data.entries
-      .filter((e) => e.dateKey === todayKey && e.endTimeMs !== null)
-      .sort((a, b) => (b.endTimeMs ?? 0) - (a.endTimeMs ?? 0));
-    return completedToday[0] ?? null;
-  }, [runningEntry, data.entries, nowMs]);
-
-  const lastStoppedProject = useMemo(
-    () =>
-      lastStoppedToday
-        ? data.projects.find((p) => p.id === lastStoppedToday.projectId)
-        : undefined,
-    [lastStoppedToday, data.projects],
-  );
-
-  const lastStoppedTaskCode = useMemo(
-    () =>
-      lastStoppedToday && lastStoppedToday.taskCodeId && lastStoppedProject
-        ? lastStoppedProject.taskCodes.find((tc) => tc.id === lastStoppedToday.taskCodeId)
-        : undefined,
-    [lastStoppedToday, lastStoppedProject],
-  );
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -163,7 +178,7 @@ export function App() {
     return () => window.clearInterval(id);
   }, [runningEntry]);
 
-  // Measure available vertical centering slack so dragging never clips off-screen
+  // Measure available vertical centering slack
   useEffect(() => {
     const updateBounds = () => {
       const mainEl = mainAreaRef.current;
@@ -251,10 +266,10 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-neutral-100 text-neutral-900 transition-colors dark:bg-neutral-950 dark:text-neutral-100">
-      {/* Main Content (positioned slightly above vertical center via pb-[10vh], draggable) */}
+      {/* Calm Single-Column Workspace (positioned slightly above middle, draggable) */}
       <main
         ref={mainAreaRef}
-        className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-4 pt-4 pb-[10vh] sm:px-6"
+        className="mx-auto flex w-full max-w-[1060px] flex-1 flex-col px-4 pt-4 pb-[10vh] sm:px-6"
       >
         <div
           ref={workspaceRef}
@@ -302,7 +317,7 @@ export function App() {
             )}
           </div>
 
-          {/* Unified Top Banner (moves with workspace) */}
+          {/* Calm Top Banner */}
           <header className="rounded-xl border border-neutral-200 bg-white px-5 py-3.5 shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3.5">
@@ -315,7 +330,7 @@ export function App() {
                   </span>
                 </div>
 
-                {/* Live Running Pill OR Instant Resume Pill */}
+                {/* Live Running OR Simple Resume Pill */}
                 {runningEntry ? (
                   <div className="flex items-center gap-2.5 rounded-full border border-emerald-500/35 bg-emerald-50 px-3.5 py-1.5 text-[13px] dark:border-emerald-500/30 dark:bg-emerald-950/50">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
@@ -340,17 +355,9 @@ export function App() {
                     </button>
                   </div>
                 ) : lastStoppedToday ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-full border border-neutral-200 bg-neutral-100 px-3.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-800">
+                  <div className="flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-100 px-3 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800">
                     <span className="text-neutral-600 dark:text-neutral-300">
-                      Last:{' '}
-                      <strong className="font-medium text-neutral-900 dark:text-white">
-                        {lastStoppedProject?.name ?? 'Project'}
-                      </strong>
-                      {lastStoppedTaskCode ? ` · ${lastStoppedTaskCode.code}` : ''}{' '}
-                      <span className="tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
-                        (stopped{' '}
-                        {formatTimeDisplay(lastStoppedToday.endTimeMs, data.settings.timeFormat)})
-                      </span>
+                      Last: <strong className="font-medium">{lastStoppedProject?.name ?? 'Project'}</strong>
                     </span>
                     <button
                       type="button"
@@ -358,33 +365,32 @@ export function App() {
                         reopenEntry(lastStoppedToday.id);
                         showToast('Resumed previous block');
                       }}
-                      title="Continue the same entry (removes End Time as if you hadn't stopped)"
+                      title="Continue the same entry as if you hadn't stopped"
                       className="inline-flex items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
                     >
                       <RotateCcw className="h-2.5 w-2.5" />
                       Resume Block
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        switchTask(lastStoppedToday.projectId, lastStoppedToday.taskCodeId)
-                      }
-                      title="Start a brand-new block right now with this project & code"
-                      className="inline-flex items-center gap-1 rounded-full border border-neutral-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-600"
-                    >
-                      <Play className="h-2.5 w-2.5 fill-current" />
-                      Start New
-                    </button>
                   </div>
-                ) : (
-                  <span className="hidden text-xs text-neutral-400 sm:inline dark:text-neutral-500">
-                    Ready — pick a project to start tracking
-                  </span>
-                )}
+                ) : null}
               </div>
 
               {/* Right Controls */}
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSummaryOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-medium text-neutral-800 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700"
+                >
+                  <Layers className="h-4 w-4 text-neutral-600 dark:text-neutral-300" />
+                  <span>Summary</span>
+                  {todaySummary.totalDisplayHours > 0 && (
+                    <span className="tabular-nums rounded bg-white px-1.5 py-0.5 text-[11px] font-semibold text-neutral-900 shadow-xs dark:bg-neutral-900 dark:text-white">
+                      {todaySummary.totalDisplayHours.toFixed(1)}h
+                    </span>
+                  )}
+                </button>
+
                 <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-700 dark:bg-neutral-800">
                   <button
                     type="button"
@@ -412,7 +418,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-800 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700"
                 >
                   <FolderKanban className="h-4 w-4 text-neutral-600 dark:text-neutral-300" />
-                  Projects &amp; Codes
+                  Projects
                 </button>
 
                 <button
@@ -542,48 +548,48 @@ export function App() {
             onOpenProjects={() => setProjectsOpen(true)}
             onLoadSample={() => {
               loadSample();
-              showToast('Loaded sample day — notice P1 & P2 consolidate cleanly on the right');
+              showToast('Loaded sample day — click Summary anytime to view totals');
             }}
             quickInputRef={quickInputRef}
           />
 
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.85fr)_minmax(360px,1fr)]">
-            <TimeLogTable
-              entries={data.entries}
-              projects={data.projects}
-              settings={data.settings}
-              nowMs={nowMs}
-              highlightedProjectId={highlightedProjectId}
-              highlightedEntryId={highlightedEntryId}
-              onUpdateEntry={updateEntry}
-              onDeleteEntry={deleteEntry}
-              onStopEntry={(id) => stopEntry(id)}
-              onReopenEntry={(id) => {
-                reopenEntry(id);
-                showToast('Reopened entry timer');
-              }}
-              onResumeTask={switchTask}
-              onInsertManualEntry={addManualEntry}
-              onAddTaskCodeInline={(projectId, code, label) => {
-                const tc = addTaskCode(projectId, { code, label });
-                return tc.id;
-              }}
-              onShowToast={showToast}
-            />
-
-            <ConsolidatedSummary
-              entries={data.entries}
-              projects={data.projects}
-              settings={data.settings}
-              nowMs={nowMs}
-              onHighlightProject={setHighlightedProjectId}
-              onHighlightEntry={setHighlightedEntryId}
-            />
-          </div>
+          <TimeLogTable
+            entries={data.entries}
+            projects={data.projects}
+            settings={data.settings}
+            nowMs={nowMs}
+            highlightedProjectId={highlightedProjectId}
+            highlightedEntryId={highlightedEntryId}
+            onUpdateEntry={updateEntry}
+            onDeleteEntry={deleteEntry}
+            onStopEntry={(id) => stopEntry(id)}
+            onReopenEntry={(id) => {
+              reopenEntry(id);
+              showToast('Reopened entry timer');
+            }}
+            onResumeTask={switchTask}
+            onInsertManualEntry={addManualEntry}
+            onAddTaskCodeInline={(projectId, code, label) => {
+              const tc = addTaskCode(projectId, { code, label });
+              return tc.id;
+            }}
+            onShowToast={showToast}
+          />
         </div>
       </main>
 
       {/* Drawers / Modals */}
+      <ConsolidatedSummary
+        open={summaryOpen}
+        onClose={() => setSummaryOpen(false)}
+        entries={data.entries}
+        projects={data.projects}
+        settings={data.settings}
+        nowMs={nowMs}
+        onHighlightProject={setHighlightedProjectId}
+        onHighlightEntry={setHighlightedEntryId}
+      />
+
       <ProjectsModal
         open={projectsOpen}
         projects={data.projects}

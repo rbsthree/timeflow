@@ -38,6 +38,7 @@ export interface AppSettings {
   roundingMode: RoundingMode;
   timeFormat: TimeFormat;
   autoCloseRunningOnSwitch: boolean;
+  includeLiveTimerInSummary: boolean;
   theme: ThemeMode;
   weekStartsOn: 0 | 1; // 0 = Sunday, 1 = Monday
 }
