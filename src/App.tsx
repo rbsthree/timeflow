@@ -187,7 +187,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-white text-neutral-900 transition-colors dark:bg-neutral-950 dark:text-neutral-100">
+    <div className="flex h-screen overflow-hidden bg-white text-neutral-900 transition-colors dark:bg-[#18181b] dark:text-neutral-100">
       {/* Unified Left Projects & Brand Sidebar */}
       <ProjectsSidebar
         collapsed={sidebarCollapsed}
@@ -215,9 +215,9 @@ export function App() {
       />
 
       {/* Main Unified Workspace Canvas */}
-      <div className="flex min-w-0 flex-1 flex-col bg-neutral-50/40 dark:bg-neutral-950">
-        {/* Top Workspace Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-neutral-200 bg-white px-6 dark:border-neutral-800 dark:bg-neutral-950">
+      <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-[#18181b]">
+        {/* Integrated Top Workspace Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] px-8 lg:px-12 dark:border-white/[0.06]">
           <div className="flex min-w-0 items-center gap-3">
             {sidebarCollapsed && (
               <button
@@ -225,7 +225,7 @@ export function App() {
                 onClick={() => setSidebarCollapsed(false)}
                 title="Show projects sidebar"
                 aria-label="Show projects sidebar"
-                className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                className="inline-flex items-center gap-2 rounded-lg bg-black/[0.04] px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]"
               >
                 <PanelLeft className="h-4 w-4" />
                 <Clock className="h-3.5 w-3.5" />
@@ -234,7 +234,7 @@ export function App() {
             )}
 
             {runningEntry ? (
-              <div className="flex items-center gap-2.5 rounded-full border border-emerald-500/35 bg-emerald-50 px-3.5 py-1.5 text-sm dark:border-emerald-500/30 dark:bg-emerald-950/50">
+              <div className="flex items-center gap-2.5 rounded-full bg-emerald-500/[0.11] px-3.5 py-1.5 text-sm dark:bg-emerald-500/[0.13]">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                 <span className="truncate font-medium text-emerald-950 dark:text-emerald-100">
                   {runningProject?.name ?? 'Project'}
@@ -257,42 +257,42 @@ export function App() {
                 </button>
               </div>
             ) : (
-              <span className="text-sm text-neutral-400 dark:text-neutral-500">
+              <span className="text-sm font-medium text-neutral-400 dark:text-neutral-500">
                 Time Log
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-800 dark:bg-neutral-900">
-              <button
-                type="button"
-                onClick={undo}
-                disabled={!canUndo}
-                title="Undo (Ctrl+Z)"
-                className="rounded-md p-1.5 text-neutral-600 transition hover:bg-white disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
-              >
-                <Undo2 className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={redo}
-                disabled={!canRedo}
-                title="Redo (Ctrl+Shift+Z)"
-                className="rounded-md p-1.5 text-neutral-600 transition hover:bg-white disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
-              >
-                <Redo2 className="h-4 w-4" />
-              </button>
-            </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={undo}
+              disabled={!canUndo}
+              title="Undo (Ctrl+Z)"
+              className="rounded-lg p-2 text-neutral-500 transition hover:bg-black/[0.04] hover:text-neutral-900 disabled:opacity-25 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
+            >
+              <Undo2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={redo}
+              disabled={!canRedo}
+              title="Redo (Ctrl+Shift+Z)"
+              className="rounded-lg p-2 text-neutral-500 transition hover:bg-black/[0.04] hover:text-neutral-900 disabled:opacity-25 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+
+            <div className="mx-1 h-4 w-px bg-black/[0.08] dark:bg-white/[0.08]" />
 
             <button
               type="button"
               onClick={() => setSummaryOpen((o) => !o)}
               aria-pressed={summaryOpen}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 summaryOpen
-                  ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
-                  : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800'
+                  ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
+                  : 'bg-black/[0.045] text-neutral-800 hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]'
               }`}
             >
               <Layers className="h-4 w-4" />
@@ -302,7 +302,7 @@ export function App() {
                   className={`tabular-nums rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                     summaryOpen
                       ? 'bg-white/20 text-current dark:bg-black/15'
-                      : 'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-white'
+                      : 'bg-white text-neutral-900 dark:bg-[#26262c] dark:text-white'
                   }`}
                 >
                   {todaySummary.totalDisplayHours.toFixed(1)}h
@@ -312,14 +312,14 @@ export function App() {
           </div>
         </header>
 
-        {/* Scrollable Workspace Content */}
-        <main className="flex-1 overflow-y-auto px-6 py-8 sm:px-10">
-          <div className="mx-auto w-full max-w-[1040px] space-y-6">
+        {/* Full-Width Integrated Canvas */}
+        <main className="flex-1 overflow-y-auto px-8 py-8 lg:px-12">
+          <div className="w-full space-y-6">
             {/* Overnight / Long-Running Timer Guardrail */}
             {runningEntry && staleTimerInfo && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-50 px-5 py-3 text-xs text-amber-950 shadow-xs dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-500/10 px-5 py-3 text-xs text-amber-950 ring-1 ring-amber-500/25 dark:text-amber-100"
               >
                 <div className="flex items-center gap-2.5">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -343,7 +343,7 @@ export function App() {
                       aria-label="Stop time for forgotten timer"
                       value={staleStopDraft}
                       onChange={(e) => setStaleStopDraft(e.target.value)}
-                      className="tabular-nums w-20 rounded-md border border-amber-400/60 bg-white px-2 py-1 text-xs font-medium text-neutral-900 outline-none dark:border-amber-500/40 dark:bg-neutral-900 dark:text-neutral-100"
+                      className="tabular-nums w-20 rounded-md bg-white px-2 py-1 text-xs font-medium text-neutral-900 outline-none ring-1 ring-amber-500/40 dark:bg-[#1f1f24] dark:text-neutral-100"
                     />
                   </label>
                   <button
@@ -370,7 +370,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => stopEntry(runningEntry.id)}
-                    className="rounded-md border border-amber-400/60 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-neutral-900 dark:text-amber-200"
+                    className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-amber-900 ring-1 ring-amber-500/30 transition hover:bg-amber-50 dark:bg-[#1f1f24] dark:text-amber-200"
                   >
                     Stop Now
                   </button>
@@ -379,7 +379,7 @@ export function App() {
                     onClick={() =>
                       setDismissedStaleIds((prev) => new Set(prev).add(runningEntry.id))
                     }
-                    className="rounded-md px-2 py-1 text-xs text-amber-800 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/40"
+                    className="rounded-md px-2 py-1 text-xs text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
                   >
                     Keep Running
                   </button>
@@ -402,7 +402,6 @@ export function App() {
                 reopenEntry(id);
                 showToast('Reopened entry timer');
               }}
-              onResumeTask={switchTask}
               onInsertManualEntry={addManualEntry}
               onAddTaskCodeInline={(projectId, code, label) => {
                 const tc = addTaskCode(projectId, { code, label });
@@ -426,7 +425,7 @@ export function App() {
         onHighlightEntry={setHighlightedEntryId}
       />
 
-      {/* Focused Utility Dialogs (accessed from Top-Left TimeFlow menu) */}
+      {/* Utility Dialogs (accessed from Top-Left TimeFlow menu) */}
       <SettingsAndBackupModal
         open={settingsOpen}
         data={data}
@@ -444,7 +443,7 @@ export function App() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white shadow-lg dark:bg-neutral-100 dark:text-neutral-900">
+        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white shadow-xl dark:bg-neutral-100 dark:text-neutral-900">
           {toast}
         </div>
       )}

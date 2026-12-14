@@ -160,12 +160,12 @@ export function ConsolidatedSummary({
   return (
     <aside
       aria-label="Timesheet Summary Sidebar"
-      className="flex h-full w-80 shrink-0 flex-col border-l border-neutral-200 bg-neutral-50/70 xl:w-96 dark:border-neutral-800 dark:bg-neutral-900/60"
+      className="flex h-full w-80 shrink-0 flex-col border-l border-black/[0.07] bg-[#f5f5f7] xl:w-[380px] dark:border-white/[0.07] dark:bg-[#131316]"
     >
       {/* Header */}
-      <div className="border-b border-neutral-200 px-5 py-3.5 dark:border-neutral-800">
+      <div className="border-b border-black/[0.06] px-5 py-4 dark:border-white/[0.07]">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-neutral-900 dark:text-white">
+          <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
             Timesheet Summary
           </h2>
           <div className="flex items-center gap-1.5">
@@ -173,7 +173,7 @@ export function ConsolidatedSummary({
               type="button"
               onClick={handleCopySummary}
               disabled={result.projects.length === 0}
-              className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+              className="inline-flex items-center gap-1 rounded-md bg-black/[0.045] px-2.5 py-1 text-xs font-medium text-neutral-700 transition hover:bg-black/[0.08] disabled:opacity-40 dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]"
             >
               {copied ? (
                 <>
@@ -191,7 +191,7 @@ export function ConsolidatedSummary({
               type="button"
               onClick={onClose}
               aria-label="Close summary sidebar"
-              className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-200/60 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+              className="rounded-lg p-1.5 text-neutral-400 hover:bg-black/[0.05] hover:text-neutral-700 dark:hover:bg-white/[0.06] dark:hover:text-neutral-200"
             >
               <X className="h-4 w-4" />
             </button>
@@ -200,7 +200,7 @@ export function ConsolidatedSummary({
 
         {/* Period Tabs + Week Grid Toggle */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-lg bg-neutral-200/70 p-0.5 dark:bg-neutral-800">
+          <div className="inline-flex rounded-lg bg-black/[0.05] p-0.5 dark:bg-white/[0.05]">
             {(
               [
                 { id: 'today', label: 'Today' },
@@ -217,7 +217,7 @@ export function ConsolidatedSummary({
                 }}
                 className={`rounded-md px-3 py-1 text-xs font-medium transition ${
                   period === tab.id
-                    ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-700 dark:text-white'
+                    ? 'bg-white text-neutral-900 shadow-xs dark:bg-[#242429] dark:text-white'
                     : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200'
                 }`}
               >
@@ -228,7 +228,7 @@ export function ConsolidatedSummary({
 
           <div className="flex items-center gap-2">
             {period === 'week' && (
-              <div className="inline-flex rounded-lg bg-neutral-200/70 p-0.5 dark:bg-neutral-800">
+              <div className="inline-flex rounded-lg bg-black/[0.05] p-0.5 dark:bg-white/[0.05]">
                 {(
                   [
                     { id: 'totals', label: 'Totals' },
@@ -241,7 +241,7 @@ export function ConsolidatedSummary({
                     onClick={() => setWeekMode(m.id)}
                     className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
                       weekMode === m.id
-                        ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-700 dark:text-white'
+                        ? 'bg-white text-neutral-900 shadow-xs dark:bg-[#242429] dark:text-white'
                         : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200'
                     }`}
                   >
@@ -259,7 +259,7 @@ export function ConsolidatedSummary({
                   onClick={() =>
                     setAnchorDateKey((k) => addDaysToDateKey(k, period === 'week' ? -7 : -1))
                   }
-                  className="rounded-md p-1 text-neutral-500 hover:bg-neutral-200/60 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                  className="rounded-md p-1 text-neutral-500 hover:bg-black/[0.05] dark:text-neutral-400 dark:hover:bg-white/[0.06]"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -269,7 +269,7 @@ export function ConsolidatedSummary({
                   onClick={() =>
                     setAnchorDateKey((k) => addDaysToDateKey(k, period === 'week' ? 7 : 1))
                   }
-                  className="rounded-md p-1 text-neutral-500 hover:bg-neutral-200/60 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                  className="rounded-md p-1 text-neutral-500 hover:bg-black/[0.05] dark:text-neutral-400 dark:hover:bg-white/[0.06]"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -278,7 +278,7 @@ export function ConsolidatedSummary({
           </div>
         </div>
 
-        <div className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">{range.label}</div>
+        <div className="mt-2.5 text-xs text-neutral-500 dark:text-neutral-400">{range.label}</div>
       </div>
 
       {/* Body */}
@@ -292,7 +292,7 @@ export function ConsolidatedSummary({
             ) : (
               <table className="w-full border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-neutral-200 bg-neutral-100/70 text-[11px] font-medium text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400">
+                  <tr className="border-b border-black/[0.06] text-[11px] font-medium text-neutral-500 dark:border-white/[0.06] dark:text-neutral-400">
                     <th className="px-4 py-2.5 text-left font-medium">Project / Code</th>
                     {weekMatrix.days.map((d) => (
                       <th key={d.dateKey} className="px-1.5 py-2.5 text-right font-medium">
@@ -307,22 +307,16 @@ export function ConsolidatedSummary({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-200/70 dark:divide-neutral-800">
+                <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.05]">
                   {weekMatrix.projects.map((proj) => (
                     <Fragment key={proj.projectId}>
                       <tr
                         onMouseEnter={() => onHighlightProject(proj.projectId)}
                         onMouseLeave={() => onHighlightProject(null)}
-                        className="bg-white transition hover:bg-neutral-50 dark:bg-neutral-900 dark:hover:bg-neutral-800/40"
+                        className="transition hover:bg-black/[0.025] dark:hover:bg-white/[0.03]"
                       >
                         <td className="px-4 py-2.5 font-semibold text-neutral-900 dark:text-neutral-100">
-                          <span className="flex items-center gap-1.5">
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: proj.projectColor }}
-                            />
-                            <span className="max-w-[105px] truncate">{proj.projectName}</span>
-                          </span>
+                          <span className="block max-w-[115px] truncate">{proj.projectName}</span>
                         </td>
                         {weekMatrix.days.map((d) => {
                           const hrs = proj.byDateKey[d.dateKey]?.displayHours ?? 0;
@@ -346,10 +340,10 @@ export function ConsolidatedSummary({
                       {proj.taskCodes.map((tc) => (
                         <tr
                           key={`${proj.projectId}::${tc.taskCodeId ?? 'none'}`}
-                          className="bg-neutral-50/70 text-[11px] text-neutral-600 dark:bg-neutral-950/30 dark:text-neutral-400"
+                          className="text-[11px] text-neutral-600 dark:text-neutral-400"
                         >
-                          <td className="py-1.5 pl-7 pr-2">
-                            <span className="block max-w-[95px] truncate" title={tc.label}>
+                          <td className="py-1.5 pl-6 pr-2">
+                            <span className="block max-w-[100px] truncate" title={tc.label}>
                               {tc.code}
                             </span>
                           </td>
@@ -377,7 +371,7 @@ export function ConsolidatedSummary({
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="border-t border-neutral-200 bg-neutral-100/70 font-semibold text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white">
+                  <tr className="border-t border-black/[0.08] font-semibold text-neutral-900 dark:border-white/[0.08] dark:text-white">
                     <td className="px-4 py-2.5">Total</td>
                     {weekMatrix.days.map((d) => {
                       const hrs = weekMatrix.dayTotals[d.dateKey]?.displayHours ?? 0;
@@ -406,11 +400,11 @@ export function ConsolidatedSummary({
               type="button"
               onClick={() => setProjectsExpanded((e) => !e)}
               aria-expanded={projectsExpanded}
-              className="flex w-full items-center justify-between rounded-xl border border-neutral-200 bg-white px-4 py-3.5 text-left shadow-xs transition hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:bg-neutral-800/80"
+              className="flex w-full items-center justify-between rounded-xl bg-white px-4 py-3.5 text-left shadow-xs ring-1 ring-black/[0.06] transition hover:bg-neutral-50 dark:bg-[#1b1b20] dark:ring-white/[0.07] dark:hover:bg-[#212127]"
             >
               <div className="flex items-center gap-2.5">
                 <ChevronDown
-                  className={`h-4 w-4 text-neutral-500 transition-transform ${
+                  className={`h-4 w-4 text-neutral-400 transition-transform ${
                     projectsExpanded ? 'rotate-0' : '-rotate-90'
                   }`}
                 />
@@ -436,7 +430,7 @@ export function ConsolidatedSummary({
 
             {/* Expanded Consolidated Projects */}
             {projectsExpanded && (
-              <div className="mt-3 divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
+              <div className="mt-3 divide-y divide-black/[0.05] rounded-xl bg-white ring-1 ring-black/[0.06] dark:divide-white/[0.06] dark:bg-[#1b1b20] dark:ring-white/[0.07]">
                 {result.projects.map((proj) => {
                   const isProjectOpen = expandedProjectIds.has(proj.projectId);
                   return (
@@ -457,12 +451,9 @@ export function ConsolidatedSummary({
                               isProjectOpen ? 'rotate-0' : '-rotate-90'
                             }`}
                           />
-                          <span
-                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                              proj.hasRunning ? 'animate-pulse' : ''
-                            }`}
-                            style={{ backgroundColor: proj.projectColor }}
-                          />
+                          {proj.hasRunning && (
+                            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
+                          )}
                           <span className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
                             {proj.projectName}
                           </span>
@@ -475,7 +466,7 @@ export function ConsolidatedSummary({
                       </button>
 
                       {isProjectOpen && proj.taskCodes.length > 0 && (
-                        <div className="mt-2 space-y-1 border-l-2 border-neutral-200 pl-3 dark:border-neutral-700">
+                        <div className="mt-2 space-y-1 border-l border-black/[0.08] pl-3 dark:border-white/[0.08]">
                           {proj.taskCodes.map((tc) => {
                             const tKey = `${proj.projectId}::${tc.taskCodeId ?? 'none'}`;
                             const isTaskOpen = expandedTaskKeys.has(tKey);

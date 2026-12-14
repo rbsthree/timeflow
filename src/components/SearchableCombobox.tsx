@@ -154,7 +154,7 @@ export function SearchableCombobox({
             setOpen(true);
           }
         }}
-        className={`flex w-full min-w-0 items-center justify-between gap-1 rounded-md border border-transparent px-1.5 py-1 text-left text-[13px] outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800 ${className}`}
+        className={`flex w-full min-w-0 items-center justify-between gap-1 rounded-md border border-transparent px-1.5 py-1 text-left outline-none transition hover:bg-black/[0.03] focus:bg-white focus:ring-1 focus:ring-black/15 dark:hover:bg-white/[0.04] dark:focus:bg-[#222227] dark:focus:ring-white/15 ${className}`}
       >
         <span className="flex min-w-0 items-center gap-2 truncate">
           {selectedOption?.colorDot && (
@@ -179,7 +179,7 @@ export function SearchableCombobox({
           <div
             ref={menuRef}
             style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
-            className="fixed z-50 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+            className="fixed z-50 overflow-hidden rounded-xl border border-black/[0.08] bg-white shadow-2xl dark:border-white/[0.1] dark:bg-[#1f1f24]"
           >
             {creating ? (
               <div className="space-y-2 p-2.5 text-xs">

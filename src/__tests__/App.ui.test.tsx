@@ -15,9 +15,15 @@ describe('TimeFlow Unified Workspace UI integration', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /try sample day/i }));
 
-    // Log past and Resume Block should not exist
+    // Log past, Resume Block, Start New Block, and Project dropdown should not exist
     expect(screen.queryByText(/Log past/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Resume Block/i })).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Start a new block/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Project' })).not.toBeInTheDocument();
+
+    // New project form should not render color swatches
+    fireEvent.click(screen.getByRole('button', { name: /^New$/i }));
+    expect(screen.queryByLabelText(/^Color /i)).not.toBeInTheDocument();
 
     // Open Summary sidebar
     fireEvent.click(screen.getByRole('button', { name: /Summary/i }));
