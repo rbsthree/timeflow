@@ -59,8 +59,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
                 stamping.
               </li>
               <li>
-                • Clear an End time (or click <strong>Resume Block</strong>) to reopen a stopped
-                entry.
+                • Clear an End time to reopen a stopped entry, or press <kbd className="rounded bg-neutral-100 px-1 dark:bg-neutral-800">Shift+Enter</kbd> on a row to insert a blank block above.
               </li>
               <li>• 0.1-hour rounding rounds up at 3 minutes (180s), matching Time.xlsm.</li>
             </ul>

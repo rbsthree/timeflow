@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Play,
-  Plus,
-  RotateCcw,
   Square,
   Trash2,
 } from 'lucide-react';
@@ -139,13 +138,84 @@ function TimeCellInput({
           e.currentTarget.blur();
         }
       }}
-      className="tabular-nums w-full max-w-[92px] rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-neutral-800 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-200 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
+      className="tabular-nums mx-auto block w-full max-w-[96px] rounded-md border border-transparent bg-transparent px-1.5 py-1 text-center text-sm text-neutral-800 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-200 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
     />
   );
 }
 
+interface NoteCellInputProps {
+  value: string;
+  inputRef?: (el: HTMLInputElement | null) => void;
+  onChange: (next: string) => void;
+}
+
+function NoteCellInput({ value, inputRef, onChange }: NoteCellInputProps) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [bubblePos, setBubblePos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  const showBubble = hovered && !focused && value.trim().length > 0;
+
+  useLayoutEffect(() => {
+    if (!showBubble || !wrapperRef.current) return;
+    const rect = wrapperRef.current.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const left = Math.max(16, Math.min(centerX, window.innerWidth - 16));
+    setBubblePos({
+      top: rect.top - 10,
+      left,
+    });
+  }, [showBubble, value]);
+
+  return (
+    <div
+      ref={wrapperRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative min-w-0"
+    >
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        placeholder="Notes…"
+        aria-label="Entry notes"
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+        className="w-full min-w-0 truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-sm text-neutral-600 placeholder-neutral-300 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
+      />
+
+      {showBubble &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{ top: bubblePos.top, left: bubblePos.left }}
+            className="pointer-events-none fixed z-50 max-w-sm -translate-x-1/2 -translate-y-full"
+          >
+            <div className="relative rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-neutral-800 shadow-xl dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
+              <p className="whitespace-pre-wrap break-words">{value}</p>
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800"
+              />
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}
+
 const LOG_GRID_COLS =
-  'md:grid-cols-[minmax(150px,1.2fr)_minmax(185px,1.4fr)_90px_90px_68px_minmax(130px,1.2fr)_92px]';
+  'md:grid-cols-[minmax(160px,1.2fr)_minmax(190px,1.4fr)_100px_100px_72px_minmax(150px,1.3fr)_72px]';
 
 export function TimeLogTable({
   entries,
@@ -178,9 +248,7 @@ export function TimeLogTable({
   };
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  const activeProjects = useMemo(() => projects.filter((p) => !p.archived), [projects]);
   const todayKey = toDateKey(nowMs);
-
   const overlapMap = useMemo(() => findEntryOverlaps(entries), [entries]);
 
   const groupedByDate = useMemo(() => {
@@ -230,53 +298,32 @@ export function TimeLogTable({
 
   if (entries.length === 0) {
     return (
-      <div className="rounded-xl border border-neutral-200 bg-white px-6 py-14 text-center shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-300 bg-white/70 px-6 py-20 text-center dark:border-neutral-800 dark:bg-neutral-900/40">
         <p className="text-base font-medium text-neutral-800 dark:text-neutral-200">
-          No time entries logged yet
+          Ready when you are
         </p>
-        <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-          Click any project above to start a live timer, or log a past block manually.
+        <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
+          Select a project from the left sidebar to begin tracking your day.
         </p>
-        {activeProjects.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              const now = new Date();
-              now.setSeconds(0, 0);
-              const endMs = now.getTime();
-              onInsertManualEntry({
-                dateKey: todayKey,
-                projectId: activeProjects[0].id,
-                taskCodeId: activeProjects[0].taskCodes[0]?.id ?? null,
-                startTimeMs: endMs - 30 * 60 * 1000,
-                endTimeMs: endMs,
-              });
-            }}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Log Past Entry
-          </button>
-        )}
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {groupedByDate.map((day) => (
         <section
           key={day.dateKey}
-          className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-900"
+          className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-900"
         >
           {/* Day Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 bg-neutral-50/80 px-5 py-3 dark:border-neutral-800 dark:bg-neutral-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 bg-neutral-50/70 px-6 py-3.5 dark:border-neutral-800 dark:bg-neutral-900">
             <div className="flex items-center gap-3">
-              <h2 className="text-[13px] font-semibold tracking-wide text-neutral-800 uppercase dark:text-neutral-200">
+              <h2 className="text-sm font-semibold tracking-wide text-neutral-800 uppercase dark:text-neutral-200">
                 {formatDateHeading(day.dateKey, todayKey)}
               </h2>
               {day.overlapCount > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-300">
                   <AlertTriangle className="h-3 w-3" />
                   Overlap detected
                 </span>
@@ -286,57 +333,38 @@ export function TimeLogTable({
                   type="button"
                   onClick={() => {
                     onDeleteZeroMinuteEntries(day.dateKey);
-                    onShowToast(`Cleared ${day.zeroMinCount} zero-minute ${day.zeroMinCount === 1 ? 'entry' : 'entries'}`);
+                    onShowToast(
+                      `Cleared ${day.zeroMinCount} zero-minute ${day.zeroMinCount === 1 ? 'entry' : 'entries'}`,
+                    );
                   }}
-                  className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-neutral-600 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                  className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-600 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                 >
                   Clear 0m ({day.zeroMinCount})
                 </button>
               )}
             </div>
-            <div className="tabular-nums flex items-center gap-2.5 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  const latest = day.entries[0];
-                  const endMs = latest
-                    ? latest.endTimeMs ?? latest.startTimeMs
-                    : new Date(`${day.dateKey}T09:30:00`).getTime();
-                  onInsertManualEntry({
-                    dateKey: day.dateKey,
-                    projectId: latest?.projectId ?? activeProjects[0]?.id,
-                    taskCodeId: latest?.taskCodeId ?? null,
-                    startTimeMs: endMs - 30 * 60 * 1000,
-                    endTimeMs: endMs,
-                  });
-                }}
-                title="Insert a past 30-minute block on this date to edit manually"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-neutral-400 transition hover:bg-neutral-200/70 hover:text-neutral-800 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-              >
-                <Plus className="h-3 w-3" />
-                Log past
-              </button>
-              <span className="text-neutral-400 dark:text-neutral-500">
+            <div className="tabular-nums flex items-center gap-3 text-sm">
+              <span className="text-xs text-neutral-400 dark:text-neutral-500">
                 {formatDurationExact(day.totalExactSeconds)}
               </span>
-              <span className="rounded-md bg-neutral-200/70 px-2.5 py-0.5 text-[13px] font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100">
+              <span className="rounded-md bg-neutral-200/70 px-2.5 py-0.5 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100">
                 {day.totalHours.toFixed(1)} hrs
               </span>
             </div>
           </div>
 
           <div className="overflow-x-auto">
-            <div className="min-w-[780px]">
-              {/* Column Subheader */}
+            <div className="min-w-[820px]">
+              {/* Column Subheader (Start, End, and Notes centered) */}
               <div
-                className={`hidden grid-cols-1 items-center gap-2.5 border-b border-neutral-100 px-5 py-2 text-xs font-medium text-neutral-400 md:grid ${LOG_GRID_COLS} dark:border-neutral-800/80 dark:text-neutral-500`}
+                className={`hidden grid-cols-1 items-center gap-3 border-b border-neutral-100 px-6 py-2.5 text-xs font-medium text-neutral-400 md:grid ${LOG_GRID_COLS} dark:border-neutral-800/80 dark:text-neutral-500`}
               >
                 <span>Project</span>
                 <span>Task Code</span>
-                <span>Start</span>
-                <span>End</span>
+                <span className="text-center">Start</span>
+                <span className="text-center">End</span>
                 <span className="text-right">Hours</span>
-                <span>Notes</span>
+                <span className="text-center">Notes</span>
                 <span className="sr-only">Actions</span>
               </div>
 
@@ -382,7 +410,7 @@ export function TimeLogTable({
                           handleInsertAbove(entry);
                         }
                       }}
-                      className={`group relative px-5 py-2.5 transition ${
+                      className={`group relative px-6 py-3 transition ${
                         isHighlighted
                           ? 'bg-neutral-100 dark:bg-neutral-800/90'
                           : overlap
@@ -392,8 +420,8 @@ export function TimeLogTable({
                               : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40'
                       }`}
                     >
-                      <div className={`grid grid-cols-1 items-center gap-2.5 ${LOG_GRID_COLS}`}>
-                        {/* Project Searchable Combobox */}
+                      <div className={`grid grid-cols-1 items-center gap-3 ${LOG_GRID_COLS}`}>
+                        {/* Project */}
                         <div className="min-w-0">
                           <SearchableCombobox
                             buttonRef={setCellRef(entry.id, 'project')}
@@ -414,11 +442,11 @@ export function TimeLogTable({
                               });
                             }}
                             onSelectedAdvance={() => focusCell(entry.id, 'taskCode')}
-                            className="font-medium text-neutral-900 dark:text-neutral-100"
+                            className="text-sm font-medium text-neutral-900 dark:text-neutral-100"
                           />
                         </div>
 
-                        {/* Task Code (CCN) Searchable Combobox + Inline Create */}
+                        {/* Task Code */}
                         <div className="min-w-0">
                           <SearchableCombobox
                             buttonRef={setCellRef(entry.id, 'taskCode')}
@@ -439,11 +467,11 @@ export function TimeLogTable({
                                 : undefined
                             }
                             onSelectedAdvance={() => focusCell(entry.id, 'start')}
-                            className="text-neutral-600 dark:text-neutral-300"
+                            className="text-sm text-neutral-600 dark:text-neutral-300"
                           />
                         </div>
 
-                        {/* Start Time */}
+                        {/* Start Time (centered) */}
                         <div className="min-w-0">
                           <TimeCellInput
                             inputRef={setCellRef(entry.id, 'start')}
@@ -464,21 +492,19 @@ export function TimeLogTable({
                                 onUpdateEntry(entry.id, { startTimeMs: nextStartMs });
                               }
                             }}
-                            onAdvance={() =>
-                              focusCell(entry.id, isRunning ? 'notes' : 'end')
-                            }
+                            onAdvance={() => focusCell(entry.id, isRunning ? 'notes' : 'end')}
                             onInvalid={onShowToast}
                           />
                         </div>
 
-                        {/* End Time */}
-                        <div className="min-w-0">
+                        {/* End Time (centered) */}
+                        <div className="flex min-w-0 justify-center">
                           {isRunning ? (
                             <button
                               type="button"
                               onClick={() => onStopEntry(entry.id)}
                               title="Stop timer now"
-                              className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
+                              className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
                             >
                               <Square className="h-2.5 w-2.5 fill-current" />
                               Stop
@@ -502,9 +528,9 @@ export function TimeLogTable({
                           )}
                         </div>
 
-                        {/* Protected Hours Column */}
+                        {/* Hours */}
                         <div
-                          className="tabular-nums text-right text-[13px]"
+                          className="tabular-nums text-right text-sm"
                           title={
                             isRunning
                               ? 'Currently running'
@@ -522,46 +548,24 @@ export function TimeLogTable({
                           )}
                         </div>
 
-                        {/* Notes */}
-                        <div className="min-w-0">
-                          <input
-                            ref={setCellRef(entry.id, 'notes')}
-                            type="text"
-                            value={entry.notes}
-                            placeholder="Notes…"
-                            aria-label="Entry notes"
-                            onChange={(e) => onUpdateEntry(entry.id, { notes: e.target.value })}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.shiftKey) {
-                                e.preventDefault();
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            className="w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-neutral-600 placeholder-neutral-300 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
-                          />
-                        </div>
+                        {/* Notes with hover speech-bubble */}
+                        <NoteCellInput
+                          inputRef={setCellRef(entry.id, 'notes')}
+                          value={entry.notes}
+                          onChange={(next) => onUpdateEntry(entry.id, { notes: next })}
+                        />
 
-                        {/* Row Actions (quiet until hover/focus) */}
+                        {/* Row Actions (quiet on hover/focus) */}
                         <div className="flex shrink-0 items-center justify-end gap-0.5 text-neutral-400 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 dark:text-neutral-500">
                           {!isRunning && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onReopenEntry(entry.id)}
-                                title="Resume this block (reopen timer)"
-                                className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onResumeTask(entry.projectId, entry.taskCodeId)}
-                                title="Start a new block with this project & code"
-                                className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
-                              >
-                                <Play className="h-3.5 w-3.5" />
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              onClick={() => onResumeTask(entry.projectId, entry.taskCodeId)}
+                              title="Start a new block with this project & code"
+                              className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                            >
+                              <Play className="h-3.5 w-3.5" />
+                            </button>
                           )}
                           <button
                             type="button"
@@ -576,9 +580,9 @@ export function TimeLogTable({
 
                       {/* Overlap Warning + 1-Click Snap */}
                       {overlap && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-2 text-[11px] text-amber-800 dark:text-amber-300">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-2 text-xs text-amber-800 dark:text-amber-300">
                           <span className="inline-flex items-center gap-1 font-medium">
-                            <AlertTriangle className="h-3 w-3" />
+                            <AlertTriangle className="h-3.5 w-3.5" />
                             Overlaps another block by {formatDurationExact(overlap.overlapSeconds)}
                           </span>
                           {overlap.snapStartToMs !== null && (
