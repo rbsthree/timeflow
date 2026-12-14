@@ -40,7 +40,8 @@ export function findEntryOverlaps(entries: TimeEntry[]): Map<string, EntryOverla
         const b = sorted[j];
         const bEnd = b.endTimeMs!;
         const overlapMs = Math.min(aEnd, bEnd) - Math.max(a.startTimeMs, b.startTimeMs);
-        if (overlapMs >= 1000) {
+        // Ignore sub-minute (< 60s) overlaps that display as 0m due to HH:MM rounding
+        if (overlapMs >= 60_000) {
           const overlapSecs = Math.round(overlapMs / 1000);
           maxOverlapSecs = Math.max(maxOverlapSecs, overlapSecs);
           conflicts.push(b.id);

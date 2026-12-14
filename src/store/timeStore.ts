@@ -86,6 +86,9 @@ export function redoHistory(history: HistoryState): HistoryState {
   };
 }
 
+export const SHORT_DISCARD_MS_ON_SWITCH = 30_000;
+export const SHORT_DISCARD_MS_ON_STOP = 15_000;
+
 export function switchToProjectTask(
   data: AppData,
   projectId: string,
@@ -93,15 +96,22 @@ export function switchToProjectTask(
   nowMs: number = Date.now(),
 ): AppData {
   const todayKey = toDateKey(nowMs);
-  const nextEntries = data.entries.map((entry) => {
+  const nextEntries: TimeEntry[] = [];
+  for (const entry of data.entries) {
     if (data.settings.autoCloseRunningOnSwitch && entry.endTimeMs === null) {
-      return {
+      const elapsed = Math.max(0, nowMs - entry.startTimeMs);
+      if (elapsed < SHORT_DISCARD_MS_ON_SWITCH && entry.notes.trim() === '') {
+        // Auto-discard accidental <30s empty misclick when switching
+        continue;
+      }
+      nextEntries.push({
         ...entry,
         endTimeMs: Math.max(entry.startTimeMs, nowMs),
-      };
+      });
+    } else {
+      nextEntries.push(entry);
     }
-    return entry;
-  });
+  }
 
   const newEntry: TimeEntry = {
     id: uid('ent'),
@@ -125,18 +135,26 @@ export function stopRunningEntry(
   entryId?: string,
   nowMs: number = Date.now(),
 ): AppData {
+  const nextEntries: TimeEntry[] = [];
+  for (const entry of data.entries) {
+    const target = entryId ? entry.id === entryId : entry.endTimeMs === null;
+    if (target && entry.endTimeMs === null) {
+      const elapsed = Math.max(0, nowMs - entry.startTimeMs);
+      // Only auto-discard accidental <15s empty entries when stopping at current clock
+      if (elapsed < SHORT_DISCARD_MS_ON_STOP && entry.notes.trim() === '' && nowMs >= entry.startTimeMs) {
+        continue;
+      }
+      nextEntries.push({
+        ...entry,
+        endTimeMs: Math.max(entry.startTimeMs, nowMs),
+      });
+    } else {
+      nextEntries.push(entry);
+    }
+  }
   return {
     ...data,
-    entries: data.entries.map((entry) => {
-      const target = entryId ? entry.id === entryId : entry.endTimeMs === null;
-      if (target && entry.endTimeMs === null) {
-        return {
-          ...entry,
-          endTimeMs: Math.max(entry.startTimeMs, nowMs),
-        };
-      }
-      return entry;
-    }),
+    entries: nextEntries,
   };
 }
 

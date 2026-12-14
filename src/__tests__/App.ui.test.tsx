@@ -34,12 +34,40 @@ describe('TimeFlow App UI integration', () => {
   });
 
   it('allows resuming an accidentally stopped block from the header without duplicating', () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /try sample day/i }));
+    const todayKey = toDateKey();
+    const fiveMinAgo = Date.now() - 5 * 60 * 1000;
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        projects: [
+          {
+            id: 'p1',
+            name: 'Apollo Portal',
+            color: '#4f46e5',
+            pinned: true,
+            archived: false,
+            createdAt: 1,
+            taskCodes: [],
+          },
+        ],
+        entries: [
+          {
+            id: 'e_active',
+            dateKey: todayKey,
+            projectId: 'p1',
+            taskCodeId: null,
+            startTimeMs: fiveMinAgo,
+            endTimeMs: null,
+            notes: '',
+            createdAt: fiveMinAgo,
+          },
+        ],
+        settings: DEFAULT_SETTINGS,
+      }),
+    );
 
-    // Start Apollo Portal
-    const favButton = screen.getByTitle(/Start Apollo Portal/i);
-    fireEvent.click(favButton);
+    render(<App />);
 
     // Stop it from header
     const stopButtons = screen.getAllByRole('button', { name: /^Stop$/i });
@@ -53,6 +81,29 @@ describe('TimeFlow App UI integration', () => {
     // Resumed in-place (Stop button is back in header, Resume Block disappears)
     expect(screen.queryByRole('button', { name: /Resume Block/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Stop$/i }).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('clears completed zero-minute entries in one click', () => {
+    const todayKey = toDateKey();
+    const now = Date.now();
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        projects: [
+          { id: 'p1', name: 'Apollo Portal', color: '#4f46e5', pinned: true, archived: false, createdAt: 1, taskCodes: [] },
+        ],
+        entries: [
+          { id: 'z1', dateKey: todayKey, projectId: 'p1', taskCodeId: null, startTimeMs: now - 10_000, endTimeMs: now - 10_000, notes: '', createdAt: 1 },
+        ],
+        settings: DEFAULT_SETTINGS,
+      }),
+    );
+
+    render(<App />);
+    const clearBtn = screen.getByRole('button', { name: /Clear 0m \(1\)/i });
+    fireEvent.click(clearBtn);
+    expect(screen.getByText('No time entries logged yet')).toBeInTheDocument();
   });
 
   it('shows overnight stale timer guardrail and stops at suggested time', () => {

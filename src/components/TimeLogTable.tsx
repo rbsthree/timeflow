@@ -31,6 +31,7 @@ interface TimeLogTableProps {
   highlightedEntryId: string | null;
   onUpdateEntry: (id: string, patch: Partial<TimeEntry>) => void;
   onDeleteEntry: (id: string) => void;
+  onDeleteZeroMinuteEntries: (dateKey: string) => void;
   onStopEntry: (id: string) => void;
   onReopenEntry: (id: string) => void;
   onResumeTask: (projectId: string, taskCodeId: string | null) => void;
@@ -155,6 +156,7 @@ export function TimeLogTable({
   highlightedEntryId,
   onUpdateEntry,
   onDeleteEntry,
+  onDeleteZeroMinuteEntries,
   onStopEntry,
   onReopenEntry,
   onResumeTask,
@@ -201,24 +203,28 @@ export function TimeLogTable({
         roundingMode: settings.roundingMode,
       });
       const overlapCount = dayEntries.filter((e) => overlapMap.has(e.id)).length;
+      const zeroMinCount = dayEntries.filter(
+        (e) => e.endTimeMs !== null && e.endTimeMs - e.startTimeMs < 60_000,
+      ).length;
       return {
         dateKey,
         entries: dayEntries,
         totalHours: daySummary.totalDisplayHours,
         totalExactSeconds: daySummary.totalExactSeconds,
         overlapCount,
+        zeroMinCount,
       };
     });
   }, [entries, projects, settings.roundingMode, overlapMap]);
 
   const handleInsertAbove = (entry: TimeEntry) => {
-    const defaultStart = Math.max(entry.startTimeMs - 30 * 60 * 1000, entry.startTimeMs);
+    const startMs = entry.startTimeMs - 30 * 60 * 1000;
     onInsertManualEntry({
       dateKey: entry.dateKey,
       projectId: entry.projectId,
       taskCodeId: entry.taskCodeId,
-      startTimeMs: defaultStart,
-      endTimeMs: defaultStart,
+      startTimeMs: startMs,
+      endTimeMs: entry.startTimeMs,
     });
   };
 
@@ -229,7 +235,7 @@ export function TimeLogTable({
           No time entries logged yet
         </p>
         <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-          Click a project pill above, search with Ctrl+K, or add a manual entry to begin your log.
+          Click any project above to start a live timer, or log a past block manually.
         </p>
         {activeProjects.length > 0 && (
           <button
@@ -237,18 +243,19 @@ export function TimeLogTable({
             onClick={() => {
               const now = new Date();
               now.setSeconds(0, 0);
+              const endMs = now.getTime();
               onInsertManualEntry({
                 dateKey: todayKey,
                 projectId: activeProjects[0].id,
                 taskCodeId: activeProjects[0].taskCodes[0]?.id ?? null,
-                startTimeMs: now.getTime(),
-                endTimeMs: now.getTime(),
+                startTimeMs: endMs - 30 * 60 * 1000,
+                endTimeMs: endMs,
               });
             }}
             className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Manual Entry for Today
+            Log Past Entry
           </button>
         )}
       </div>
@@ -268,35 +275,47 @@ export function TimeLogTable({
               <h2 className="text-[13px] font-semibold tracking-wide text-neutral-800 uppercase dark:text-neutral-200">
                 {formatDateHeading(day.dateKey, todayKey)}
               </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  const latest = day.entries[0];
-                  const baseMs = latest
-                    ? latest.endTimeMs ?? latest.startTimeMs
-                    : new Date(`${day.dateKey}T09:00:00`).getTime();
-                  onInsertManualEntry({
-                    dateKey: day.dateKey,
-                    projectId: latest?.projectId ?? activeProjects[0]?.id,
-                    taskCodeId: latest?.taskCodeId ?? null,
-                    startTimeMs: baseMs,
-                    endTimeMs: baseMs,
-                  });
-                }}
-                title="Add manual entry on this date"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-neutral-500 transition hover:bg-neutral-200/70 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add
-              </button>
               {day.overlapCount > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-300">
                   <AlertTriangle className="h-3 w-3" />
                   Overlap detected
                 </span>
               )}
+              {day.zeroMinCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteZeroMinuteEntries(day.dateKey);
+                    onShowToast(`Cleared ${day.zeroMinCount} zero-minute ${day.zeroMinCount === 1 ? 'entry' : 'entries'}`);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-neutral-600 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                >
+                  Clear 0m ({day.zeroMinCount})
+                </button>
+              )}
             </div>
             <div className="tabular-nums flex items-center gap-2.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  const latest = day.entries[0];
+                  const endMs = latest
+                    ? latest.endTimeMs ?? latest.startTimeMs
+                    : new Date(`${day.dateKey}T09:30:00`).getTime();
+                  onInsertManualEntry({
+                    dateKey: day.dateKey,
+                    projectId: latest?.projectId ?? activeProjects[0]?.id,
+                    taskCodeId: latest?.taskCodeId ?? null,
+                    startTimeMs: endMs - 30 * 60 * 1000,
+                    endTimeMs: endMs,
+                  });
+                }}
+                title="Insert a past 30-minute block on this date to edit manually"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-neutral-400 transition hover:bg-neutral-200/70 hover:text-neutral-800 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+              >
+                <Plus className="h-3 w-3" />
+                Log past
+              </button>
               <span className="text-neutral-400 dark:text-neutral-500">
                 {formatDurationExact(day.totalExactSeconds)}
               </span>

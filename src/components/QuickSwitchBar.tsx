@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, Sparkles } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Play, Plus, Search, Sparkles, Square } from 'lucide-react';
 import type { Project, TimeEntry } from '../domain/types';
 
 interface QuickSwitchBarProps {
@@ -26,17 +27,50 @@ export function QuickSwitchBar({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number }>({
+    top: 0,
+    left: 0,
+    width: 340,
+  });
+
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const updateMenuPosition = () => {
+    const el = quickInputRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.min(Math.max(rect.width, 340), window.innerWidth - 24);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow < 260 && rect.top > 260 ? Math.max(8, rect.top - 256) : rect.bottom + 6;
+    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+    setMenuPos({ top, left, width });
+  };
+
+  useLayoutEffect(() => {
+    if (!dropdownOpen) return;
+    updateMenuPosition();
+  }, [dropdownOpen]);
 
   useEffect(() => {
-    function handleOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
+    if (!dropdownOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) {
+        return;
       }
-    }
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
+      setDropdownOpen(false);
+    };
+    const onRepos = () => updateMenuPosition();
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('resize', onRepos);
+    window.addEventListener('scroll', onRepos, true);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('resize', onRepos);
+      window.removeEventListener('scroll', onRepos, true);
+    };
+  }, [dropdownOpen]);
 
   const quickOptions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -107,7 +141,7 @@ export function QuickSwitchBar({
   return (
     <div className="rounded-xl border border-neutral-200 bg-white px-4 py-3 shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Clean Pinned Project Pills */}
+        {/* Live Timer Project Triggers */}
         <div className="flex flex-wrap items-center gap-2">
           {pinnedProjects.map((project) => {
             const defaultTc =
@@ -128,10 +162,10 @@ export function QuickSwitchBar({
                 }}
                 title={
                   isRunningThis
-                    ? `Stop ${project.name}`
-                    : `Start ${project.name}${defaultTc ? ` (${defaultTc.code})` : ''}`
+                    ? `Stop ${project.name} timer`
+                    : `Start ${project.name} timer${defaultTc ? ` (${defaultTc.code})` : ''}`
                 }
-                className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[13px] font-medium transition ${
+                className={`group inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[13px] font-medium transition ${
                   isRunningThis
                     ? 'border-emerald-500/60 bg-emerald-50 text-emerald-900 shadow-xs dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200'
                     : 'border-neutral-200 bg-neutral-50 text-neutral-800 hover:border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:border-neutral-600 dark:hover:bg-neutral-700/80'
@@ -142,12 +176,17 @@ export function QuickSwitchBar({
                   style={{ backgroundColor: isRunningThis ? '#10b981' : project.color }}
                 />
                 <span>{project.name}</span>
+                {isRunningThis ? (
+                  <Square className="h-2.5 w-2.5 fill-current text-emerald-700 dark:text-emerald-300" />
+                ) : (
+                  <Play className="h-2.5 w-2.5 text-neutral-400 opacity-60 transition group-hover:opacity-100 dark:text-neutral-500" />
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* Single Calm Quick-Search Input */}
+        {/* Portal-backed Quick-Search Input (never clips) */}
         <div className="relative w-full sm:w-64" ref={containerRef}>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
           <input
@@ -171,39 +210,47 @@ export function QuickSwitchBar({
                 (e.target as HTMLInputElement).blur();
               }
             }}
-            placeholder="Switch project or code… (Ctrl+K)"
+            placeholder="Start by code or project… (Ctrl+K)"
             className="w-full rounded-lg border border-neutral-200 bg-neutral-50 py-1.5 pl-8 pr-3 text-[13px] text-neutral-900 placeholder-neutral-400 outline-none transition focus:border-neutral-400 focus:bg-white dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:placeholder-neutral-500 dark:focus:border-neutral-500 dark:focus:bg-neutral-900"
           />
-          {dropdownOpen && quickOptions.length > 0 && (
-            <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-              {quickOptions.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    onSwitchTask(item.project.id, item.taskCodeId);
-                    setSearchQuery('');
-                    setDropdownOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] transition hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                >
-                  <span className="flex min-w-0 items-center gap-2 font-medium text-neutral-800 dark:text-neutral-100">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: item.project.color }}
-                    />
-                    <span className="truncate">{item.project.name}</span>
-                    {item.code && (
-                      <span className="truncate font-normal text-neutral-500 dark:text-neutral-400">
-                        · {item.code}
-                        {item.label ? ` — ${item.label}` : ''}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+          {dropdownOpen &&
+            quickOptions.length > 0 &&
+            createPortal(
+              <div
+                ref={menuRef}
+                style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
+                className="fixed z-50 max-h-64 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+              >
+                {quickOptions.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      onSwitchTask(item.project.id, item.taskCodeId);
+                      setSearchQuery('');
+                      setDropdownOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 font-medium text-neutral-800 dark:text-neutral-100">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: item.project.color }}
+                      />
+                      <span className="truncate">{item.project.name}</span>
+                      {item.code && (
+                        <span className="truncate font-normal text-neutral-500 dark:text-neutral-400">
+                          · {item.code}
+                          {item.label ? ` — ${item.label}` : ''}
+                        </span>
+                      )}
+                    </span>
+                    <Play className="h-3 w-3 shrink-0 text-neutral-400" />
+                  </button>
+                ))}
+              </div>,
+              document.body,
+            )}
         </div>
       </div>
     </div>

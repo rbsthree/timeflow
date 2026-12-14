@@ -195,16 +195,35 @@ describe('timeStore switching and undo/redo', () => {
     expect(data.entries[0].endTimeMs).toBeNull();
     expect(data.entries[0].startTimeMs).toBe(t1);
   });
+
+  it('auto-discards empty misclick entries (<30s on switch, <15s on stop)', () => {
+    let data = createDefaultData();
+    const r1 = createProject(data, { name: 'P1' });
+    const r2 = createProject(r1.data, { name: 'P2' });
+    data = r2.data;
+
+    const t1 = 1_700_000_000_000;
+    data = switchToProjectTask(data, r1.project.id, null, t1);
+    // Switch 5 seconds later -> P1 should be discarded, only P2 remains
+    data = switchToProjectTask(data, r2.project.id, null, t1 + 5_000);
+    expect(data.entries).toHaveLength(1);
+    expect(data.entries[0].projectId).toBe(r2.project.id);
+
+    // Stop P2 4 seconds later -> discarded cleanly
+    data = stopRunningEntry(data, data.entries[0].id, t1 + 9_000);
+    expect(data.entries).toHaveLength(0);
+  });
 });
 
 describe('findEntryOverlaps', () => {
-  const t = (h: number, m: number) => new Date(2026, 11, 13, h, m, 0, 0).getTime();
+  const t = (h: number, m: number, s = 0) => new Date(2026, 11, 13, h, m, s, 0).getTime();
 
-  it('ignores touching blocks and flags overlapping blocks with snap targets', () => {
+  it('ignores touching blocks and sub-minute (<60s) overlaps, and flags >=1m overlaps', () => {
     const entries: TimeEntry[] = [
       { id: 'a', dateKey: '2026-12-13', projectId: 'p1', taskCodeId: null, startTimeMs: t(9, 0), endTimeMs: t(10, 15), notes: '', createdAt: 1 },
       { id: 'b', dateKey: '2026-12-13', projectId: 'p2', taskCodeId: null, startTimeMs: t(10, 0), endTimeMs: t(11, 0), notes: '', createdAt: 2 },
-      { id: 'c', dateKey: '2026-12-13', projectId: 'p1', taskCodeId: null, startTimeMs: t(11, 0), endTimeMs: t(12, 0), notes: '', createdAt: 3 },
+      // Sub-minute overlap (30s within 11:00 minute) should NOT trigger "0m" warning
+      { id: 'c', dateKey: '2026-12-13', projectId: 'p1', taskCodeId: null, startTimeMs: t(10, 59, 30), endTimeMs: t(12, 0), notes: '', createdAt: 3 },
     ];
     const overlaps = findEntryOverlaps(entries);
     expect(overlaps.has('c')).toBe(false);

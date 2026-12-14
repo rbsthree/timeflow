@@ -44,6 +44,7 @@ export function App() {
     addManualEntry,
     updateEntry,
     deleteEntry,
+    deleteZeroMinuteEntries,
     addProject,
     updateProject,
     deleteProject,
@@ -347,7 +348,15 @@ export function App() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => stopEntry(runningEntry.id)}
+                      onClick={() => {
+                        const wasShort =
+                          Date.now() - runningEntry.startTimeMs < 15_000 &&
+                          runningEntry.notes.trim() === '';
+                        stopEntry(runningEntry.id);
+                        if (wasShort) {
+                          showToast('Cancelled short timer (<15s) · Ctrl+Z to restore');
+                        }
+                      }}
                       className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-medium text-white transition hover:bg-emerald-700"
                     >
                       <Square className="h-2.5 w-2.5 fill-current" />
@@ -562,7 +571,18 @@ export function App() {
             highlightedEntryId={highlightedEntryId}
             onUpdateEntry={updateEntry}
             onDeleteEntry={deleteEntry}
-            onStopEntry={(id) => stopEntry(id)}
+            onDeleteZeroMinuteEntries={(dk) => deleteZeroMinuteEntries(dk)}
+            onStopEntry={(id) => {
+              const target = data.entries.find((e) => e.id === id);
+              stopEntry(id);
+              if (
+                target &&
+                Date.now() - target.startTimeMs < 15_000 &&
+                target.notes.trim() === ''
+              ) {
+                showToast('Cancelled short timer (<15s) · Ctrl+Z to restore');
+              }
+            }}
             onReopenEntry={(id) => {
               reopenEntry(id);
               showToast('Reopened entry timer');

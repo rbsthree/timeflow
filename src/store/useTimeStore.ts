@@ -152,6 +152,20 @@ export function useTimeStore() {
     [mutate],
   );
 
+  const deleteZeroMinuteEntries = useCallback(
+    (dateKey?: string) => {
+      mutate((draft) => ({
+        ...draft,
+        entries: draft.entries.filter((e) => {
+          if (e.endTimeMs === null) return true;
+          if (dateKey && e.dateKey !== dateKey) return true;
+          return e.endTimeMs - e.startTimeMs >= 60_000;
+        }),
+      }));
+    },
+    [mutate],
+  );
+
   const addProject = useCallback(
     (input: {
       name: string;
@@ -287,6 +301,7 @@ export function useTimeStore() {
     addManualEntry,
     updateEntry,
     deleteEntry,
+    deleteZeroMinuteEntries,
     addProject,
     updateProject,
     deleteProject,
