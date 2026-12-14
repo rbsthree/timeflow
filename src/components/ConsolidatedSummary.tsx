@@ -18,6 +18,7 @@ import {
 } from '../domain/timeParser';
 import { buildWeekMatrix } from '../domain/weekMatrix';
 import type { AppSettings, Project, TimeEntry } from '../domain/types';
+import { getMutedProjectColor } from '../store/timeStore';
 import { buildConsolidatedPlainText, buildWeekMatrixPlainText } from '../utils/export';
 
 export type SummaryPeriod = 'today' | 'week' | 'day';
@@ -316,7 +317,13 @@ export function ConsolidatedSummary({
                         className="transition hover:bg-black/[0.025] dark:hover:bg-white/[0.03]"
                       >
                         <td className="px-4 py-2.5 font-semibold text-neutral-900 dark:text-neutral-100">
-                          <span className="block max-w-[115px] truncate">{proj.projectName}</span>
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: getMutedProjectColor(proj.projectColor) }}
+                            />
+                            <span className="max-w-[100px] truncate">{proj.projectName}</span>
+                          </span>
                         </td>
                         {weekMatrix.days.map((d) => {
                           const hrs = proj.byDateKey[d.dateKey]?.displayHours ?? 0;
@@ -394,15 +401,17 @@ export function ConsolidatedSummary({
             No logged entries for this period.
           </div>
         ) : (
-          <div className="p-4">
-            {/* Top-Level Expandable Total Card */}
+          <div className="px-5 py-4">
+            {/* Cardless Total Row (expands projects cleanly with selective hairline) */}
             <button
               type="button"
               onClick={() => setProjectsExpanded((e) => !e)}
               aria-expanded={projectsExpanded}
-              className="flex w-full items-center justify-between rounded-xl bg-white px-4 py-3.5 text-left shadow-xs ring-1 ring-black/[0.06] transition hover:bg-neutral-50 dark:bg-[#1b1b20] dark:ring-white/[0.07] dark:hover:bg-[#212127]"
+              className={`flex w-full items-center justify-between pb-4 text-left transition hover:opacity-80 ${
+                projectsExpanded ? 'border-b border-black/[0.07] dark:border-white/[0.07]' : ''
+              }`}
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 <ChevronDown
                   className={`h-4 w-4 text-neutral-400 transition-transform ${
                     projectsExpanded ? 'rotate-0' : '-rotate-90'
@@ -414,23 +423,19 @@ export function ConsolidatedSummary({
                     {result.projects.length === 1 ? 'project' : 'projects'})
                   </div>
                   <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                    {projectsExpanded ? 'Click a project for codes' : 'Click to show projects'}
+                    {formatDurationExact(result.totalExactSeconds)}
                   </div>
                 </div>
               </div>
-              <div className="tabular-nums text-right">
-                <div className="text-xl font-bold text-neutral-900 dark:text-white">
-                  {result.totalDisplayHours.toFixed(1)} hrs
-                </div>
-                <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {formatDurationExact(result.totalExactSeconds)}
-                </div>
+              <div className="tabular-nums text-right text-xl font-semibold text-neutral-900 dark:text-white">
+                {result.totalDisplayHours.toFixed(1)}{' '}
+                <span className="text-xs font-normal text-neutral-400">hrs</span>
               </div>
             </button>
 
-            {/* Expanded Consolidated Projects */}
+            {/* Cardless Consolidated Project Rows */}
             {projectsExpanded && (
-              <div className="mt-3 divide-y divide-black/[0.05] rounded-xl bg-white ring-1 ring-black/[0.06] dark:divide-white/[0.06] dark:bg-[#1b1b20] dark:ring-white/[0.07]">
+              <div className="divide-y divide-black/[0.05] pt-1 dark:divide-white/[0.06]">
                 {result.projects.map((proj) => {
                   const isProjectOpen = expandedProjectIds.has(proj.projectId);
                   return (
@@ -438,7 +443,7 @@ export function ConsolidatedSummary({
                       key={proj.projectId}
                       onMouseEnter={() => onHighlightProject(proj.projectId)}
                       onMouseLeave={() => onHighlightProject(null)}
-                      className="px-4 py-3"
+                      className="py-3"
                     >
                       <button
                         type="button"
@@ -446,14 +451,12 @@ export function ConsolidatedSummary({
                         className="flex w-full items-center justify-between gap-3 text-left"
                       >
                         <div className="flex min-w-0 items-center gap-2">
-                          <ChevronDown
-                            className={`h-3.5 w-3.5 shrink-0 text-neutral-400 transition-transform ${
-                              isProjectOpen ? 'rotate-0' : '-rotate-90'
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              proj.hasRunning ? 'ring-2 ring-emerald-500/45 ring-offset-1 ring-offset-[#f5f5f7] dark:ring-offset-[#131316]' : ''
                             }`}
+                            style={{ backgroundColor: getMutedProjectColor(proj.projectColor) }}
                           />
-                          {proj.hasRunning && (
-                            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
-                          )}
                           <span className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
                             {proj.projectName}
                           </span>
@@ -466,7 +469,7 @@ export function ConsolidatedSummary({
                       </button>
 
                       {isProjectOpen && proj.taskCodes.length > 0 && (
-                        <div className="mt-2 space-y-1 border-l border-black/[0.08] pl-3 dark:border-white/[0.08]">
+                        <div className="mt-2 space-y-1 pl-4">
                           {proj.taskCodes.map((tc) => {
                             const tKey = `${proj.projectId}::${tc.taskCodeId ?? 'none'}`;
                             const isTaskOpen = expandedTaskKeys.has(tKey);
@@ -477,26 +480,21 @@ export function ConsolidatedSummary({
                                   onClick={() => toggleTaskExpand(tKey)}
                                   className="flex w-full items-center justify-between gap-2 rounded py-1 text-left text-xs transition hover:text-neutral-950 dark:hover:text-white"
                                 >
-                                  <span className="flex min-w-0 items-center gap-1.5 text-neutral-700 dark:text-neutral-300">
-                                    <ChevronDown
-                                      className={`h-3 w-3 shrink-0 text-neutral-400 transition-transform ${
-                                        isTaskOpen ? 'rotate-0' : '-rotate-90'
-                                      }`}
-                                    />
+                                  <span className="flex min-w-0 items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
                                     <span className="font-medium">{tc.code}</span>
                                     {tc.label && (
                                       <span className="truncate text-neutral-400 dark:text-neutral-500">
-                                        — {tc.label}
+                                        {tc.label}
                                       </span>
                                     )}
                                   </span>
-                                  <span className="tabular-nums shrink-0 font-medium text-neutral-800 dark:text-neutral-200">
+                                  <span className="tabular-nums shrink-0 font-medium text-neutral-700 dark:text-neutral-200">
                                     {tc.displayHours.toFixed(1)} hrs
                                   </span>
                                 </button>
 
                                 {isTaskOpen && (
-                                  <div className="mt-0.5 space-y-0.5 pl-4 pb-1">
+                                  <div className="mt-0.5 space-y-0.5 pl-2 pb-1">
                                     {tc.entries.map((e) => (
                                       <div
                                         key={e.id}

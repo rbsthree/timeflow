@@ -19,6 +19,7 @@ import {
   toDateKey,
 } from '../domain/timeParser';
 import type { AppSettings, Project, TimeEntry } from '../domain/types';
+import { getMutedProjectColor } from '../store/timeStore';
 import { SearchableCombobox, type ComboboxOption } from './SearchableCombobox';
 
 interface TimeLogTableProps {
@@ -41,6 +42,8 @@ interface TimeLogTableProps {
     endTimeMs: number | null;
   }) => void;
   onAddTaskCodeInline: (projectId: string, code: string, label: string) => string;
+  onCreateFirstProject: () => void;
+  onLoadSample: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -228,7 +231,7 @@ function splitDayTitle(dateKey: string, todayKey: string): { primary: string; se
 }
 
 const LOG_GRID_COLS =
-  'md:grid-cols-[minmax(160px,1.15fr)_minmax(200px,1.5fr)_104px_104px_76px_minmax(180px,1.5fr)_40px]';
+  'md:grid-cols-[minmax(160px,1.1fr)_minmax(185px,1.35fr)_96px_96px_70px_minmax(170px,1.35fr)_36px]';
 
 export function TimeLogTable({
   entries,
@@ -244,6 +247,8 @@ export function TimeLogTable({
   onReopenEntry,
   onInsertManualEntry,
   onAddTaskCodeInline,
+  onCreateFirstProject,
+  onLoadSample,
   onShowToast,
 }: TimeLogTableProps) {
   const cellRefs = useRef<Map<string, HTMLElement>>(new Map());
@@ -308,33 +313,64 @@ export function TimeLogTable({
     });
   };
 
+  const hasActiveProjects = projects.some((p) => !p.archived);
+
   if (entries.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-28 text-center">
-        <p className="text-lg font-medium text-neutral-800 dark:text-neutral-200">
-          Ready when you are
-        </p>
-        <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
-          Select a project in the sidebar to begin tracking your day.
-        </p>
+      <div className="flex max-w-[640px] flex-col items-start justify-center py-20">
+        {!hasActiveProjects ? (
+          <>
+            <h2 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+              Start tracking your work
+            </h2>
+            <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
+              Create your first project to track hours, organize task codes, and consolidate daily totals.
+            </p>
+            <div className="mt-5 flex items-center gap-4">
+              <button
+                type="button"
+                onClick={onCreateFirstProject}
+                className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+              >
+                Create First Project
+              </button>
+              <button
+                type="button"
+                onClick={onLoadSample}
+                className="text-xs font-medium text-neutral-400 transition hover:text-neutral-700 dark:text-neutral-500 dark:hover:text-neutral-300"
+              >
+                Try sample day
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+              No time logged yet
+            </h2>
+            <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
+              Pick a project from the sidebar to start your timer.
+            </p>
+          </>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="space-y-10">
+    <div className="w-full max-w-[960px] space-y-10">
       {groupedByDate.map((day) => {
         const heading = splitDayTitle(day.dateKey, todayKey);
         return (
           <section key={day.dateKey}>
             {/* Clean Editorial Day Header */}
-            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-black/[0.08] pb-3 dark:border-white/[0.08]">
+            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-black/[0.08] pb-3.5 dark:border-white/[0.08]">
               <div className="flex flex-wrap items-baseline gap-3">
-                <h2 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+                <h2 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
                   {heading.primary}
                 </h2>
                 {heading.secondary && (
-                  <span className="text-sm font-normal text-neutral-400 dark:text-neutral-500">
+                  <span className="text-sm font-normal text-neutral-500 dark:text-neutral-400">
                     {heading.secondary}
                   </span>
                 )}
@@ -422,26 +458,29 @@ export function TimeLogTable({
                         }}
                         className={`group relative -mx-2 rounded-lg px-2 py-3 transition ${
                           isHighlighted
-                            ? 'bg-black/[0.04] dark:bg-white/[0.06]'
+                            ? 'bg-black/[0.045] dark:bg-white/[0.065]'
                             : overlap
                               ? 'bg-amber-500/[0.06]'
                               : isRunning
-                                ? 'bg-emerald-500/[0.05]'
-                                : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.025]'
+                                ? 'bg-emerald-500/[0.06] ring-1 ring-emerald-500/20'
+                                : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'
                         }`}
                       >
                         <div className={`grid grid-cols-1 items-center gap-3 ${LOG_GRID_COLS}`}>
-                          {/* Project (clean non-editable label, no dropdown or color dot) */}
-                          <div className="flex min-w-0 items-center gap-2">
-                            {isRunning && (
-                              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
-                            )}
+                          {/* Project (static label with muted project color dot) */}
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`h-2 w-2 shrink-0 rounded-full ${
+                                isRunning ? 'ring-2 ring-emerald-500/45 ring-offset-1 ring-offset-white dark:ring-offset-[#18181b]' : ''
+                              }`}
+                              style={{ backgroundColor: getMutedProjectColor(project?.color) }}
+                            />
                             <span className="truncate text-[14px] font-medium text-neutral-900 dark:text-neutral-100">
                               {project?.name ?? 'Unknown Project'}
                             </span>
                           </div>
 
-                          {/* Task Code */}
+                          {/* Task Code (click directly to edit, no arrow) */}
                           <div className="min-w-0">
                             <SearchableCombobox
                               buttonRef={setCellRef(entry.id, 'taskCode')}
@@ -449,6 +488,7 @@ export function TimeLogTable({
                               value={entry.taskCodeId ?? ''}
                               options={rowTaskCodeOptions}
                               allowEmptyOption={{ value: '', label: 'No task code' }}
+                              hideChevron
                               searchPlaceholder="Filter codes…"
                               onChange={(val) => {
                                 onUpdateEntry(entry.id, { taskCodeId: val || null });

@@ -22,6 +22,7 @@ import {
   parseTimeInput,
   toDateKey,
 } from './domain/timeParser';
+import { getMutedProjectColor } from './store/timeStore';
 import { useTimeStore } from './store/useTimeStore';
 
 export function App() {
@@ -51,6 +52,7 @@ export function App() {
   } = useTimeStore();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [addingProjectOpen, setAddingProjectOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -114,12 +116,6 @@ export function App() {
       setStaleStopDraft(formatTimeDisplay(staleTimerInfo.suggestedStopMs, data.settings.timeFormat));
     }
   }, [runningEntry?.id, staleTimerInfo?.suggestedStopMs, data.settings.timeFormat]);
-
-  const backupOverdue = useMemo(() => {
-    if (data.entries.length < 5) return false;
-    if (!lastBackupAt) return true;
-    return nowMs - lastBackupAt > 7 * 24 * 3600 * 1000;
-  }, [data.entries.length, lastBackupAt, nowMs]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -195,8 +191,9 @@ export function App() {
         projects={data.projects}
         runningEntry={runningEntry}
         theme={data.settings.theme}
-        backupOverdue={backupOverdue}
         searchInputRef={sidebarSearchRef}
+        addingProjectOpen={addingProjectOpen}
+        onSetAddingProjectOpen={setAddingProjectOpen}
         onSwitchTask={switchTask}
         onStopRunning={() => runningEntry && handleStopWithShortCheck(runningEntry.id)}
         onAddProject={addProject}
@@ -208,10 +205,6 @@ export function App() {
         }
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
-        onLoadSample={() => {
-          loadSample();
-          showToast('Loaded sample day');
-        }}
       />
 
       {/* Main Unified Workspace Canvas */}
@@ -234,14 +227,17 @@ export function App() {
             )}
 
             {runningEntry ? (
-              <div className="flex items-center gap-2.5 rounded-full bg-emerald-500/[0.11] px-3.5 py-1.5 text-sm dark:bg-emerald-500/[0.13]">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                <span className="truncate font-medium text-emerald-950 dark:text-emerald-100">
+              <div className="flex items-center gap-2.5 rounded-full bg-black/[0.04] px-3.5 py-1.5 text-sm ring-1 ring-black/[0.06] dark:bg-white/[0.05] dark:ring-white/[0.08]">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full ring-2 ring-emerald-500/45 ring-offset-1 ring-offset-white dark:ring-offset-[#18181b]"
+                  style={{ backgroundColor: getMutedProjectColor(runningProject?.color) }}
+                />
+                <span className="truncate font-medium text-neutral-900 dark:text-neutral-100">
                   {runningProject?.name ?? 'Project'}
                 </span>
                 {runningTaskCode && (
-                  <span className="hidden truncate text-emerald-800/80 sm:inline dark:text-emerald-300/80">
-                    · {runningTaskCode.code}
+                  <span className="hidden truncate text-neutral-500 sm:inline dark:text-neutral-400">
+                    {runningTaskCode.code}
                   </span>
                 )}
                 <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">
@@ -250,14 +246,14 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => handleStopWithShortCheck(runningEntry.id)}
-                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-medium text-white transition hover:bg-emerald-700"
+                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-0.5 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
                 >
                   <Square className="h-2.5 w-2.5 fill-current" />
                   Stop
                 </button>
               </div>
             ) : (
-              <span className="text-sm font-medium text-neutral-400 dark:text-neutral-500">
+              <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
                 Time Log
               </span>
             )}
@@ -406,6 +402,14 @@ export function App() {
               onAddTaskCodeInline={(projectId, code, label) => {
                 const tc = addTaskCode(projectId, { code, label });
                 return tc.id;
+              }}
+              onCreateFirstProject={() => {
+                setSidebarCollapsed(false);
+                setAddingProjectOpen(true);
+              }}
+              onLoadSample={() => {
+                loadSample();
+                showToast('Loaded sample day');
               }}
               onShowToast={showToast}
             />

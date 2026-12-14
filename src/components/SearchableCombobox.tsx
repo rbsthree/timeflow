@@ -16,6 +16,7 @@ interface SearchableComboboxProps {
   ariaLabel: string;
   searchPlaceholder?: string;
   allowEmptyOption?: { value: string; label: string };
+  hideChevron?: boolean;
   onChange: (nextValue: string) => void;
   onCreateNew?: (code: string, label: string) => void;
   onSelectedAdvance?: () => void;
@@ -30,6 +31,7 @@ export function SearchableCombobox({
   ariaLabel,
   searchPlaceholder = 'Search…',
   allowEmptyOption,
+  hideChevron = false,
   onChange,
   onCreateNew,
   onSelectedAdvance,
@@ -154,12 +156,12 @@ export function SearchableCombobox({
             setOpen(true);
           }
         }}
-        className={`flex w-full min-w-0 items-center justify-between gap-1 rounded-md border border-transparent px-1.5 py-1 text-left outline-none transition hover:bg-black/[0.03] focus:bg-white focus:ring-1 focus:ring-black/15 dark:hover:bg-white/[0.04] dark:focus:bg-[#222227] dark:focus:ring-white/15 ${className}`}
+        className={`flex w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-transparent px-2 py-1 text-left outline-none transition hover:bg-black/[0.035] focus:bg-white focus:ring-1 focus:ring-black/15 dark:hover:bg-white/[0.045] dark:focus:bg-[#232329] dark:focus:ring-white/20 ${className}`}
       >
         <span className="flex min-w-0 items-center gap-2 truncate">
           {selectedOption?.colorDot && (
             <span
-              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              className="h-2 w-2 shrink-0 rounded-full"
               style={{ backgroundColor: selectedOption.colorDot }}
             />
           )}
@@ -171,7 +173,7 @@ export function SearchableCombobox({
               : placeholder}
           </span>
         </span>
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+        {!hideChevron && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-neutral-400" />}
       </button>
 
       {open &&

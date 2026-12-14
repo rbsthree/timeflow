@@ -6,15 +6,31 @@ export const HISTORY_STORAGE_KEY = 'timeflow.history.v1';
 export const MAX_UNDO_STEPS = 80;
 
 export const PROJECT_COLORS = [
-  '#4f46e5', // Indigo
-  '#0284c7', // Sky
-  '#059669', // Emerald
-  '#d97706', // Amber
-  '#dc2626', // Rose/Red
-  '#7c3aed', // Violet
-  '#0d9488', // Teal
-  '#db2777', // Pink
+  '#6474ad', // Muted Indigo
+  '#4e8a70', // Muted Sage
+  '#b08349', // Warm Ochre
+  '#5682a3', // Steel Blue
+  '#a66775', // Dusty Rose
+  '#846ba6', // Muted Plum
+  '#4f8682', // Slate Teal
+  '#9c7857', // Sand
 ];
+
+const LEGACY_MUTED_MAP: Record<string, string> = {
+  '#4f46e5': '#6474ad',
+  '#0284c7': '#5682a3',
+  '#059669': '#4e8a70',
+  '#d97706': '#b08349',
+  '#dc2626': '#a66775',
+  '#7c3aed': '#846ba6',
+  '#0d9488': '#4f8682',
+  '#db2777': '#a66775',
+};
+
+export function getMutedProjectColor(color?: string): string {
+  if (!color) return PROJECT_COLORS[0];
+  return LEGACY_MUTED_MAP[color.toLowerCase()] ?? color;
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   roundingMode: 'exact_sum_then_round',

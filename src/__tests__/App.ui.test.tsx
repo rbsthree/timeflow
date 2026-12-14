@@ -13,6 +13,8 @@ describe('TimeFlow Unified Workspace UI integration', () => {
 
   it('loads sample day, opens Summary sidebar collapsed to total, expands projects, and switches to Week Grid', () => {
     render(<App />);
+    // Empty state has one primary CTA (Create First Project) + secondary sample trigger
+    expect(screen.getByRole('button', { name: /Create First Project/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /try sample day/i }));
 
     // Log past, Resume Block, Start New Block, and Project dropdown should not exist
@@ -21,9 +23,13 @@ describe('TimeFlow Unified Workspace UI integration', () => {
     expect(screen.queryByTitle(/Start a new block/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Project' })).not.toBeInTheDocument();
 
-    // New project form should not render color swatches
-    fireEvent.click(screen.getByRole('button', { name: /^New$/i }));
-    expect(screen.queryByLabelText(/^Color /i)).not.toBeInTheDocument();
+    // Task Code combobox button should not contain a dropdown arrow svg
+    const taskCodeBtn = screen.getAllByRole('button', { name: 'Task code' })[0];
+    expect(taskCodeBtn.querySelector('svg')).toBeNull();
+
+    // TimeFlow brand button should not have a yellow/amber warning badge
+    const brandBtn = screen.getByRole('button', { name: /TimeFlow/i });
+    expect(brandBtn.querySelector('.bg-amber-500')).toBeNull();
 
     // Open Summary sidebar
     fireEvent.click(screen.getByRole('button', { name: /Summary/i }));
@@ -220,6 +226,6 @@ describe('TimeFlow Unified Workspace UI integration', () => {
     render(<App />);
     const clearBtn = screen.getByRole('button', { name: /Clear 0m \(1\)/i });
     fireEvent.click(clearBtn);
-    expect(screen.getByText('Ready when you are')).toBeInTheDocument();
+    expect(screen.getByText('No time logged yet')).toBeInTheDocument();
   });
 });
