@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Download, FileSpreadsheet, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import { consolidateEntries } from '../domain/consolidation';
 import { toDateKey } from '../domain/timeParser';
@@ -29,6 +29,15 @@ export function SettingsAndBackupModal({
 }: SettingsAndBackupModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const { settings } = data;
@@ -55,17 +64,23 @@ export function SettingsAndBackupModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[1px]">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
+      >
+        <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
+          <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
             Preferences &amp; Backups
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+            className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800"
           >
             <X className="h-4 w-4" />
           </button>
@@ -74,12 +89,12 @@ export function SettingsAndBackupModal({
         <div className="space-y-5 p-5 text-xs">
           {/* Calculation Rules */}
           <div className="space-y-3">
-            <h3 className="font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+            <h3 className="font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
               Time &amp; Consolidation Rules
             </h3>
 
             <div className="space-y-1.5">
-              <span className="block font-medium text-slate-700 dark:text-slate-200">
+              <span className="block font-medium text-neutral-700 dark:text-neutral-200">
                 Consolidation rounding method
               </span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -88,8 +103,8 @@ export function SettingsAndBackupModal({
                   onClick={() => onUpdateSettings({ roundingMode: 'exact_sum_then_round' })}
                   className={`rounded-xl border p-2.5 text-left transition ${
                     settings.roundingMode === 'exact_sum_then_round'
-                      ? 'border-indigo-500 bg-indigo-50/70 text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                      ? 'border-neutral-900 bg-neutral-100 text-neutral-950 dark:border-neutral-200 dark:bg-neutral-800 dark:text-white'
+                      : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800/60'
                   }`}
                 >
                   <div className="font-semibold">Sum exact times first</div>
@@ -102,8 +117,8 @@ export function SettingsAndBackupModal({
                   onClick={() => onUpdateSettings({ roundingMode: 'segment_round_then_sum' })}
                   className={`rounded-xl border p-2.5 text-left transition ${
                     settings.roundingMode === 'segment_round_then_sum'
-                      ? 'border-indigo-500 bg-indigo-50/70 text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                      ? 'border-neutral-900 bg-neutral-100 text-neutral-950 dark:border-neutral-200 dark:bg-neutral-800 dark:text-white'
+                      : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800/60'
                   }`}
                 >
                   <div className="font-semibold">Round each block first</div>
@@ -115,8 +130,8 @@ export function SettingsAndBackupModal({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="font-medium text-slate-700 dark:text-slate-200">Time display</span>
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+              <span className="font-medium text-neutral-700 dark:text-neutral-200">Time display</span>
+              <div className="inline-flex rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800">
                 {(['12h', '24h'] as const).map((fmt) => (
                   <button
                     key={fmt}
@@ -124,8 +139,8 @@ export function SettingsAndBackupModal({
                     onClick={() => onUpdateSettings({ timeFormat: fmt })}
                     className={`rounded-md px-3 py-1 font-medium ${
                       settings.timeFormat === fmt
-                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                        : 'text-slate-500'
+                        ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-700 dark:text-white'
+                        : 'text-neutral-500'
                     }`}
                   >
                     {fmt === '12h' ? '12-hour (6:04 PM)' : '24-hour (18:04)'}
@@ -135,8 +150,8 @@ export function SettingsAndBackupModal({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="font-medium text-slate-700 dark:text-slate-200">Week starts on</span>
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+              <span className="font-medium text-neutral-700 dark:text-neutral-200">Week starts on</span>
+              <div className="inline-flex rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800">
                 {[
                   { val: 1 as const, label: 'Monday' },
                   { val: 0 as const, label: 'Sunday' },
@@ -147,8 +162,8 @@ export function SettingsAndBackupModal({
                     onClick={() => onUpdateSettings({ weekStartsOn: opt.val })}
                     className={`rounded-md px-3 py-1 font-medium ${
                       settings.weekStartsOn === opt.val
-                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                        : 'text-slate-500'
+                        ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-700 dark:text-white'
+                        : 'text-neutral-500'
                     }`}
                   >
                     {opt.label}
@@ -159,8 +174,8 @@ export function SettingsAndBackupModal({
           </div>
 
           {/* Export & Backup */}
-          <div className="space-y-2.5 border-t border-slate-200 pt-4 dark:border-slate-800">
-            <h3 className="font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+          <div className="space-y-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+            <h3 className="font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
               Backups &amp; Exports
             </h3>
             <div className="grid grid-cols-2 gap-2">
@@ -174,7 +189,7 @@ export function SettingsAndBackupModal({
                   );
                   onShowToast('JSON backup downloaded');
                 }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
               >
                 <Download className="h-3.5 w-3.5" />
                 Backup JSON
@@ -183,7 +198,7 @@ export function SettingsAndBackupModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Restore JSON
@@ -210,7 +225,7 @@ export function SettingsAndBackupModal({
                     'text/csv',
                   );
                 }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 Consolidated CSV
@@ -225,7 +240,7 @@ export function SettingsAndBackupModal({
                     'text/csv',
                   );
                 }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 Full Log CSV
@@ -234,7 +249,7 @@ export function SettingsAndBackupModal({
           </div>
 
           {/* Workspace Utilities */}
-          <div className="flex items-center justify-between border-t border-slate-200 pt-4 dark:border-slate-800">
+          <div className="flex items-center justify-between border-t border-neutral-200 pt-4 dark:border-neutral-800">
             <button
               type="button"
               onClick={() => {
@@ -242,7 +257,7 @@ export function SettingsAndBackupModal({
                 onShowToast('Sample day loaded');
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
             >
               <Sparkles className="h-3.5 w-3.5" />
               Load Sample Day

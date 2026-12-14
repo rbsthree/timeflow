@@ -124,10 +124,13 @@ function TimeCellInput({
           e.currentTarget.blur();
         }
       }}
-      className="tabular-nums w-[88px] rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-slate-700 outline-none transition hover:border-slate-200 focus:border-indigo-400 focus:bg-white dark:text-slate-200 dark:hover:border-slate-700 dark:focus:border-indigo-500 dark:focus:bg-slate-800"
+      className="tabular-nums w-full max-w-[92px] rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-neutral-800 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-200 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
     />
   );
 }
+
+const LOG_GRID_COLS =
+  'md:grid-cols-[minmax(140px,1.15fr)_minmax(175px,1.4fr)_86px_86px_68px_minmax(110px,1.1fr)_124px]';
 
 export function TimeLogTable({
   entries,
@@ -194,11 +197,11 @@ export function TimeLogTable({
 
   if (entries.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200/90 bg-white px-6 py-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <p className="text-base font-medium text-slate-700 dark:text-slate-200">
+      <div className="rounded-xl border border-neutral-200 bg-white px-6 py-14 text-center shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
+        <p className="text-base font-medium text-neutral-800 dark:text-neutral-200">
           No time entries logged yet
         </p>
-        <p className="mt-1.5 max-w-md text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
           Click a project pill above, search with Ctrl+K, or add a manual entry to begin your log.
         </p>
         {activeProjects.length > 0 && (
@@ -215,7 +218,7 @@ export function TimeLogTable({
                 endTimeMs: now.getTime(),
               });
             }}
-            className="mt-5 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Manual Entry for Today
@@ -226,355 +229,355 @@ export function TimeLogTable({
   }
 
   return (
-    <div className="space-y-3">
-      <div className="space-y-4">
-        {groupedByDate.map((day) => (
-          <section
-            key={day.dateKey}
-            className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
-          >
-            {/* Day Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/80">
-              <div className="flex items-center gap-2.5">
-                <h2 className="text-xs font-semibold tracking-wide text-slate-700 uppercase dark:text-slate-200">
-                  {formatDateHeading(day.dateKey, todayKey)}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const latest = day.entries[0];
-                    const baseMs = latest
-                      ? latest.endTimeMs ?? latest.startTimeMs
-                      : new Date(`${day.dateKey}T09:00:00`).getTime();
-                    onInsertManualEntry({
-                      dateKey: day.dateKey,
-                      projectId: latest?.projectId ?? activeProjects[0]?.id,
-                      taskCodeId: latest?.taskCodeId ?? null,
-                      startTimeMs: baseMs,
-                      endTimeMs: baseMs,
-                    });
-                  }}
-                  title="Add manual entry on this date"
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                >
-                  <Plus className="h-3 w-3" />
-                  Add
-                </button>
-              </div>
-              <div className="tabular-nums flex items-center gap-2 text-xs">
-                <span className="text-slate-400 dark:text-slate-500">
-                  {formatDurationExact(day.totalExactSeconds)}
-                </span>
-                <span className="rounded-md bg-slate-200/70 px-2.5 py-0.5 font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
-                  {day.totalHours.toFixed(1)} hrs
-                </span>
-              </div>
+    <div className="space-y-4">
+      {groupedByDate.map((day) => (
+        <section
+          key={day.dateKey}
+          className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-900"
+        >
+          {/* Day Header */}
+          <div className="flex items-center justify-between border-b border-neutral-100 bg-neutral-50/80 px-5 py-3 dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="flex items-center gap-3">
+              <h2 className="text-[13px] font-semibold tracking-wide text-neutral-800 uppercase dark:text-neutral-200">
+                {formatDateHeading(day.dateKey, todayKey)}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  const latest = day.entries[0];
+                  const baseMs = latest
+                    ? latest.endTimeMs ?? latest.startTimeMs
+                    : new Date(`${day.dateKey}T09:00:00`).getTime();
+                  onInsertManualEntry({
+                    dateKey: day.dateKey,
+                    projectId: latest?.projectId ?? activeProjects[0]?.id,
+                    taskCodeId: latest?.taskCodeId ?? null,
+                    startTimeMs: baseMs,
+                    endTimeMs: baseMs,
+                  });
+                }}
+                title="Add manual entry on this date"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-neutral-500 transition hover:bg-neutral-200/70 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add
+              </button>
             </div>
-
-            {/* Column Subheader */}
-            <div className="hidden grid-cols-[minmax(150px,1.2fr)_minmax(155px,1.3fr)_92px_92px_74px_minmax(130px,1.4fr)_100px] items-center gap-2 border-b border-slate-100 px-5 py-2 text-[11px] font-medium text-slate-400 md:grid dark:border-slate-800/70 dark:text-slate-500">
-              <span>Project</span>
-              <span>Task Code (CCN)</span>
-              <span>Start</span>
-              <span>End</span>
-              <span className="text-right">Hours</span>
-              <span>Notes</span>
-              <span className="text-right">Actions</span>
+            <div className="tabular-nums flex items-center gap-2.5 text-xs">
+              <span className="text-neutral-400 dark:text-neutral-500">
+                {formatDurationExact(day.totalExactSeconds)}
+              </span>
+              <span className="rounded-md bg-neutral-200/70 px-2.5 py-0.5 text-[13px] font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100">
+                {day.totalHours.toFixed(1)} hrs
+              </span>
             </div>
+          </div>
 
-            {/* Entries */}
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
-              {day.entries.map((entry) => {
-                const project = projectMap.get(entry.projectId);
-                const projectCodes = project
-                  ? project.taskCodes.filter(
-                      (tc) => !tc.archived || tc.id === entry.taskCodeId,
-                    )
-                  : [];
-                const isRunning = entry.endTimeMs === null;
-                const exactSecs = isRunning
-                  ? Math.max(0, Math.floor((nowMs - entry.startTimeMs) / 1000))
-                  : computeEntryExactSeconds(entry.startTimeMs, entry.endTimeMs);
-                const tenths = roundSecondsToTenths(exactSecs);
-                const isHighlighted =
-                  highlightedEntryId === entry.id ||
-                  (highlightedProjectId !== null && highlightedProjectId === entry.projectId);
+          <div className="overflow-x-auto">
+            <div className="min-w-[780px]">
+              {/* Column Subheader */}
+              <div
+                className={`hidden grid-cols-1 items-center gap-2.5 border-b border-neutral-100 px-5 py-2 text-xs font-medium text-neutral-400 md:grid ${LOG_GRID_COLS} dark:border-neutral-800/80 dark:text-neutral-500`}
+              >
+                <span>Project</span>
+                <span>Task Code (CCN)</span>
+                <span>Start</span>
+                <span>End</span>
+                <span className="text-right">Hours</span>
+                <span>Notes</span>
+                <span className="text-right">Actions</span>
+              </div>
 
-                return (
-                  <div
-                    key={entry.id}
-                    onKeyDown={(e) => {
-                      if (e.shiftKey && e.key === 'Enter') {
-                        e.preventDefault();
-                        handleInsertAbove(entry);
-                      }
-                    }}
-                    className={`group relative grid grid-cols-1 items-center gap-2 px-5 py-2.5 transition md:grid-cols-[minmax(150px,1.2fr)_minmax(155px,1.3fr)_92px_92px_74px_minmax(130px,1.4fr)_100px] ${
-                      isHighlighted
-                        ? 'bg-indigo-50/80 dark:bg-indigo-950/35'
-                        : isRunning
-                          ? 'bg-emerald-50/40 dark:bg-emerald-950/20'
-                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
-                    }`}
-                  >
-                    {/* Project Selector */}
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`h-2.5 w-2.5 shrink-0 rounded-full ${isRunning ? 'animate-pulse' : ''}`}
-                        style={{
-                          backgroundColor: isRunning
-                            ? '#10b981'
-                            : project?.color ?? '#94a3b8',
-                        }}
-                      />
-                      <select
-                        aria-label="Project"
-                        value={entry.projectId}
-                        onChange={(e) => {
-                          const nextProj = projectMap.get(e.target.value);
-                          const defaultTc =
-                            nextProj?.taskCodes.find((t) => !t.archived && t.pinned) ??
-                            nextProj?.taskCodes.find((t) => !t.archived) ??
-                            null;
-                          onUpdateEntry(entry.id, {
-                            projectId: e.target.value,
-                            taskCodeId: defaultTc?.id ?? null,
-                          });
-                        }}
-                        className="w-full truncate rounded-md border border-transparent bg-transparent py-1 pr-1 text-[13px] font-medium text-slate-800 outline-none transition hover:border-slate-200 focus:border-indigo-400 focus:bg-white dark:text-slate-100 dark:hover:border-slate-700 dark:focus:border-indigo-500 dark:focus:bg-slate-800"
-                      >
-                        {!project && <option value={entry.projectId}>Unknown Project</option>}
-                        {projects
-                          .filter((p) => !p.archived || p.id === entry.projectId)
-                          .map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
+              {/* Entries */}
+              <div className="divide-y divide-neutral-100 dark:divide-neutral-800/80">
+                {day.entries.map((entry) => {
+                  const project = projectMap.get(entry.projectId);
+                  const projectCodes = project
+                    ? project.taskCodes.filter(
+                        (tc) => !tc.archived || tc.id === entry.taskCodeId,
+                      )
+                    : [];
+                  const isRunning = entry.endTimeMs === null;
+                  const exactSecs = isRunning
+                    ? Math.max(0, Math.floor((nowMs - entry.startTimeMs) / 1000))
+                    : computeEntryExactSeconds(entry.startTimeMs, entry.endTimeMs);
+                  const tenths = roundSecondsToTenths(exactSecs);
+                  const isHighlighted =
+                    highlightedEntryId === entry.id ||
+                    (highlightedProjectId !== null && highlightedProjectId === entry.projectId);
 
-                    {/* Task Code (CCN) Selector + Inline Add */}
-                    <div>
-                      {inlineAddForEntryId === entry.id ? (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="text"
-                            autoFocus
-                            value={newCodeText}
-                            onChange={(e) => setNewCodeText(e.target.value)}
-                            placeholder="Code"
-                            className="w-20 rounded border border-indigo-400 bg-white px-1.5 py-0.5 text-xs text-slate-800 outline-none dark:bg-slate-800 dark:text-slate-100"
-                          />
-                          <input
-                            type="text"
-                            value={newCodeLabel}
-                            onChange={(e) => setNewCodeLabel(e.target.value)}
-                            placeholder="Label"
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && newCodeText.trim()) {
-                                e.preventDefault();
-                                const tcId = onAddTaskCodeInline(
-                                  entry.projectId,
-                                  newCodeText,
-                                  newCodeLabel,
-                                );
-                                onUpdateEntry(entry.id, { taskCodeId: tcId });
+                  return (
+                    <div
+                      key={entry.id}
+                      onKeyDown={(e) => {
+                        if (e.shiftKey && e.key === 'Enter') {
+                          e.preventDefault();
+                          handleInsertAbove(entry);
+                        }
+                      }}
+                      className={`group relative grid grid-cols-1 items-center gap-2.5 px-5 py-2.5 transition ${LOG_GRID_COLS} ${
+                        isHighlighted
+                          ? 'bg-neutral-100 dark:bg-neutral-800/90'
+                          : isRunning
+                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20'
+                            : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40'
+                      }`}
+                    >
+                      {/* Project Selector */}
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${isRunning ? 'animate-pulse' : ''}`}
+                          style={{
+                            backgroundColor: isRunning
+                              ? '#10b981'
+                              : project?.color ?? '#737373',
+                          }}
+                        />
+                        <select
+                          aria-label="Project"
+                          value={entry.projectId}
+                          onChange={(e) => {
+                            const nextProj = projectMap.get(e.target.value);
+                            const defaultTc =
+                              nextProj?.taskCodes.find((t) => !t.archived && t.pinned) ??
+                              nextProj?.taskCodes.find((t) => !t.archived) ??
+                              null;
+                            onUpdateEntry(entry.id, {
+                              projectId: e.target.value,
+                              taskCodeId: defaultTc?.id ?? null,
+                            });
+                          }}
+                          className="min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent py-1 pr-1 text-[13px] font-medium text-neutral-900 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-100 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
+                        >
+                          {!project && <option value={entry.projectId}>Unknown Project</option>}
+                          {projects
+                            .filter((p) => !p.archived || p.id === entry.projectId)
+                            .map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+
+                      {/* Task Code (CCN) Selector + Inline Add */}
+                      <div className="min-w-0">
+                        {inlineAddForEntryId === entry.id ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={newCodeText}
+                              onChange={(e) => setNewCodeText(e.target.value)}
+                              placeholder="Code"
+                              className="w-20 rounded border border-neutral-400 bg-white px-1.5 py-1 text-xs text-neutral-900 outline-none dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-100"
+                            />
+                            <input
+                              type="text"
+                              value={newCodeLabel}
+                              onChange={(e) => setNewCodeLabel(e.target.value)}
+                              placeholder="Label"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && newCodeText.trim()) {
+                                  e.preventDefault();
+                                  const tcId = onAddTaskCodeInline(
+                                    entry.projectId,
+                                    newCodeText,
+                                    newCodeLabel,
+                                  );
+                                  onUpdateEntry(entry.id, { taskCodeId: tcId });
+                                  setInlineAddForEntryId(null);
+                                  setNewCodeText('');
+                                  setNewCodeLabel('');
+                                } else if (e.key === 'Escape') {
+                                  setInlineAddForEntryId(null);
+                                }
+                              }}
+                              className="min-w-0 flex-1 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs text-neutral-900 outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (newCodeText.trim()) {
+                                  const tcId = onAddTaskCodeInline(
+                                    entry.projectId,
+                                    newCodeText,
+                                    newCodeLabel,
+                                  );
+                                  onUpdateEntry(entry.id, { taskCodeId: tcId });
+                                }
                                 setInlineAddForEntryId(null);
                                 setNewCodeText('');
                                 setNewCodeLabel('');
-                              } else if (e.key === 'Escape') {
-                                setInlineAddForEntryId(null);
+                              }}
+                              className="rounded bg-neutral-900 px-2 py-1 text-[11px] font-medium text-white dark:bg-neutral-100 dark:text-neutral-900"
+                            >
+                              OK
+                            </button>
+                          </div>
+                        ) : (
+                          <select
+                            aria-label="Task code"
+                            value={entry.taskCodeId ?? ''}
+                            onChange={(e) => {
+                              if (e.target.value === '__add_new__') {
+                                setInlineAddForEntryId(entry.id);
+                                setNewCodeText('');
+                                setNewCodeLabel('');
+                                return;
                               }
+                              onUpdateEntry(entry.id, {
+                                taskCodeId: e.target.value || null,
+                              });
                             }}
-                            className="w-24 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-800 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (newCodeText.trim()) {
-                                const tcId = onAddTaskCodeInline(
-                                  entry.projectId,
-                                  newCodeText,
-                                  newCodeLabel,
-                                );
-                                onUpdateEntry(entry.id, { taskCodeId: tcId });
-                              }
-                              setInlineAddForEntryId(null);
-                              setNewCodeText('');
-                              setNewCodeLabel('');
-                            }}
-                            className="rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-medium text-white"
+                            className="w-full min-w-0 truncate rounded-md border border-transparent bg-transparent py-1 pr-1 text-[13px] text-neutral-600 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-300 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
                           >
-                            OK
-                          </button>
-                        </div>
-                      ) : (
-                        <select
-                          aria-label="Task code"
-                          value={entry.taskCodeId ?? ''}
-                          onChange={(e) => {
-                            if (e.target.value === '__add_new__') {
-                              setInlineAddForEntryId(entry.id);
-                              setNewCodeText('');
-                              setNewCodeLabel('');
-                              return;
-                            }
-                            onUpdateEntry(entry.id, {
-                              taskCodeId: e.target.value || null,
-                            });
-                          }}
-                          className="w-full truncate rounded-md border border-transparent bg-transparent py-1 pr-1 text-[13px] text-slate-600 outline-none transition hover:border-slate-200 focus:border-indigo-400 focus:bg-white dark:text-slate-300 dark:hover:border-slate-700 dark:focus:border-indigo-500 dark:focus:bg-slate-800"
-                        >
-                          <option value="">No task code</option>
-                          {projectCodes.map((tc) => (
-                            <option key={tc.id} value={tc.id}>
-                              {tc.code}
-                              {tc.label ? ` — ${tc.label}` : ''}
-                            </option>
-                          ))}
-                          {project && <option value="__add_new__">+ Add code to {project.name}…</option>}
-                        </select>
-                      )}
-                    </div>
+                            <option value="">No task code</option>
+                            {projectCodes.map((tc) => (
+                              <option key={tc.id} value={tc.id}>
+                                {tc.code}
+                                {tc.label ? ` — ${tc.label}` : ''}
+                              </option>
+                            ))}
+                            {project && (
+                              <option value="__add_new__">+ Add code to {project.name}…</option>
+                            )}
+                          </select>
+                        )}
+                      </div>
 
-                    {/* Start Time */}
-                    <div>
-                      <TimeCellInput
-                        valueMs={entry.startTimeMs}
-                        dateKey={entry.dateKey}
-                        role="start"
-                        timeFormat={settings.timeFormat}
-                        onCommit={(nextStartMs) => {
-                          if (entry.endTimeMs !== null && nextStartMs > entry.endTimeMs) {
-                            onShowToast('Start time adjusted past End time — please update End time');
-                            onUpdateEntry(entry.id, {
-                              startTimeMs: nextStartMs,
-                              endTimeMs: nextStartMs,
-                            });
-                          } else {
-                            onUpdateEntry(entry.id, { startTimeMs: nextStartMs });
-                          }
-                        }}
-                        onInvalid={onShowToast}
-                      />
-                    </div>
-
-                    {/* End Time */}
-                    <div>
-                      {isRunning ? (
-                        <button
-                          type="button"
-                          onClick={() => onStopEntry(entry.id)}
-                          title="Stop timer now"
-                          className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
-                        >
-                          <Square className="h-2.5 w-2.5 fill-current" />
-                          Stop
-                        </button>
-                      ) : (
+                      {/* Start Time */}
+                      <div className="min-w-0">
                         <TimeCellInput
-                          valueMs={entry.endTimeMs}
+                          valueMs={entry.startTimeMs}
                           dateKey={entry.dateKey}
-                          role="end"
-                          referenceMs={entry.startTimeMs}
+                          role="start"
                           timeFormat={settings.timeFormat}
-                          placeholder="End"
-                          onCommit={(nextEndMs) => {
-                            onUpdateEntry(entry.id, { endTimeMs: nextEndMs });
+                          onCommit={(nextStartMs) => {
+                            if (entry.endTimeMs !== null && nextStartMs > entry.endTimeMs) {
+                              onShowToast(
+                                'Start time adjusted past End time — please update End time',
+                              );
+                              onUpdateEntry(entry.id, {
+                                startTimeMs: nextStartMs,
+                                endTimeMs: nextStartMs,
+                              });
+                            } else {
+                              onUpdateEntry(entry.id, { startTimeMs: nextStartMs });
+                            }
                           }}
-                          onClearEnd={() => onReopenEntry(entry.id)}
                           onInvalid={onShowToast}
                         />
-                      )}
-                    </div>
+                      </div>
 
-                    {/* Protected Hours Column */}
-                    <div
-                      className="tabular-nums text-right text-[13px]"
-                      title={
-                        isRunning
-                          ? 'Currently running'
-                          : `Exact: ${formatDurationExact(exactSecs)} (${exactSecs}s)`
-                      }
-                    >
-                      {isRunning ? (
-                        <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                          {formatLiveClock(exactSecs)}
-                        </span>
-                      ) : (
-                        <span className="font-semibold text-slate-800 dark:text-slate-100">
-                          {tenths.toFixed(1)}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Notes */}
-                    <div>
-                      <input
-                        type="text"
-                        value={entry.notes}
-                        placeholder="Notes…"
-                        aria-label="Entry notes"
-                        onChange={(e) => onUpdateEntry(entry.id, { notes: e.target.value })}
-                        className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-slate-600 placeholder-slate-300 outline-none transition hover:border-slate-200 focus:border-indigo-400 focus:bg-white dark:text-slate-300 dark:placeholder-slate-600 dark:hover:border-slate-700 dark:focus:border-indigo-500 dark:focus:bg-slate-800"
-                      />
-                    </div>
-
-                    {/* Row Actions (always subtly visible so Resume/Reopen is easy to spot) */}
-                    <div className="flex items-center justify-end gap-0.5 text-slate-400 transition group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300">
-                      {!isRunning && (
-                        <>
+                      {/* End Time */}
+                      <div className="min-w-0">
+                        {isRunning ? (
                           <button
                             type="button"
-                            onClick={() => onReopenEntry(entry.id)}
-                            title="Resume this block (reopen timer)"
-                            className="rounded p-1.5 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-400"
+                            onClick={() => onStopEntry(entry.id)}
+                            title="Stop timer now"
+                            className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
                           >
-                            <RotateCcw className="h-3.5 w-3.5" />
+                            <Square className="h-2.5 w-2.5 fill-current" />
+                            Stop
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onResumeTask(entry.projectId, entry.taskCodeId)}
-                            title="Start a new block with this project & code"
-                            className="rounded p-1.5 hover:bg-slate-200/70 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
-                          >
-                            <Play className="h-3.5 w-3.5" />
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleInsertAbove(entry)}
-                        title="Insert blank row above (Shift+Enter)"
-                        className="rounded p-1.5 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        ) : (
+                          <TimeCellInput
+                            valueMs={entry.endTimeMs}
+                            dateKey={entry.dateKey}
+                            role="end"
+                            referenceMs={entry.startTimeMs}
+                            timeFormat={settings.timeFormat}
+                            placeholder="End"
+                            onCommit={(nextEndMs) => {
+                              onUpdateEntry(entry.id, { endTimeMs: nextEndMs });
+                            }}
+                            onClearEnd={() => onReopenEntry(entry.id)}
+                            onInvalid={onShowToast}
+                          />
+                        )}
+                      </div>
+
+                      {/* Protected Hours Column */}
+                      <div
+                        className="tabular-nums text-right text-[13px]"
+                        title={
+                          isRunning
+                            ? 'Currently running'
+                            : `Exact: ${formatDurationExact(exactSecs)} (${exactSecs}s)`
+                        }
                       >
-                        <CornerDownLeft className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteEntry(entry.id)}
-                        title="Delete entry"
-                        className="rounded p-1.5 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        {isRunning ? (
+                          <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                            {formatLiveClock(exactSecs)}
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                            {tenths.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Notes */}
+                      <div className="min-w-0">
+                        <input
+                          type="text"
+                          value={entry.notes}
+                          placeholder="Notes…"
+                          aria-label="Entry notes"
+                          onChange={(e) => onUpdateEntry(entry.id, { notes: e.target.value })}
+                          className="w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-neutral-600 placeholder-neutral-300 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
+                        />
+                      </div>
+
+                      {/* Row Actions */}
+                      <div className="flex shrink-0 items-center justify-end gap-1 text-neutral-400 transition group-hover:text-neutral-600 dark:text-neutral-500 dark:group-hover:text-neutral-300">
+                        {!isRunning && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onReopenEntry(entry.id)}
+                              title="Resume this block (reopen timer)"
+                              className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onResumeTask(entry.projectId, entry.taskCodeId)}
+                              title="Start a new block with this project & code"
+                              className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                            >
+                              <Play className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleInsertAbove(entry)}
+                          title="Insert blank row above (Shift+Enter)"
+                          className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                        >
+                          <CornerDownLeft className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteEntry(entry.id)}
+                          title="Delete entry"
+                          className="rounded p-1.5 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </section>
-        ))}
-      </div>
-
-      {/* Subtle Grounded Footer Hint */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/60 px-4 py-2.5 text-[11px] text-slate-400 dark:border-slate-800/80 dark:bg-slate-900/50 dark:text-slate-500">
-        <span>
-          Tip: Clear an End time or click <strong className="font-medium text-slate-500 dark:text-slate-400">Resume Block</strong> to reopen a stopped entry.
-        </span>
-        <span>Shift+Enter insert row · Ctrl+Z undo · Auto-saved locally</span>
-      </div>
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

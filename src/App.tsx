@@ -134,7 +134,7 @@ export function App() {
     return () => window.clearInterval(id);
   }, [runningEntry]);
 
-  // Measure available vertical centering slack so dragging never clips off-screen or overlaps header
+  // Measure available vertical centering slack so dragging never clips off-screen
   useEffect(() => {
     const updateBounds = () => {
       const mainEl = mainAreaRef.current;
@@ -221,169 +221,18 @@ export function App() {
     : 0;
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
-      {/* Top Header */}
-      <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
-                <Clock className="h-4 w-4" />
-              </div>
-              <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
-                TimeFlow
-              </span>
-            </div>
-
-            {/* Live Running Pill OR Instant Resume Pill */}
-            {runningEntry ? (
-              <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-50 px-3.5 py-1.5 text-xs dark:border-emerald-500/30 dark:bg-emerald-950/50">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                <span className="font-medium text-emerald-900 dark:text-emerald-100">
-                  {runningProject?.name ?? 'Project'}
-                </span>
-                {runningTaskCode && (
-                  <span className="text-emerald-700/80 dark:text-emerald-300/80">
-                    · {runningTaskCode.code}
-                  </span>
-                )}
-                <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">
-                  {formatLiveClock(runningElapsedSecs)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => stopEntry(runningEntry.id)}
-                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-emerald-700"
-                >
-                  <Square className="h-2.5 w-2.5 fill-current" />
-                  Stop
-                </button>
-              </div>
-            ) : lastStoppedToday ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-full border border-slate-200 bg-slate-100/80 px-3.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800/80">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Last:{' '}
-                  <strong className="font-medium text-slate-800 dark:text-slate-200">
-                    {lastStoppedProject?.name ?? 'Project'}
-                  </strong>
-                  {lastStoppedTaskCode ? ` · ${lastStoppedTaskCode.code}` : ''}{' '}
-                  <span className="tabular-nums text-[11px]">
-                    (stopped {formatTimeDisplay(lastStoppedToday.endTimeMs, data.settings.timeFormat)})
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    reopenEntry(lastStoppedToday.id);
-                    showToast('Resumed previous block');
-                  }}
-                  title="Continue the same entry (removes End Time as if you hadn't stopped)"
-                  className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-indigo-700"
-                >
-                  <RotateCcw className="h-2.5 w-2.5" />
-                  Resume Block
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    switchTask(lastStoppedToday.projectId, lastStoppedToday.taskCodeId)
-                  }
-                  title="Start a brand-new block right now with this project & code"
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600"
-                >
-                  <Play className="h-2.5 w-2.5 fill-current" />
-                  Start New
-                </button>
-              </div>
-            ) : (
-              <span className="hidden text-xs text-slate-400 sm:inline dark:text-slate-500">
-                Ready — pick a project to start tracking
-              </span>
-            )}
-          </div>
-
-          {/* Right Controls */}
-          <div className="flex items-center gap-1.5">
-            <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50/70 p-0.5 dark:border-slate-800 dark:bg-slate-800/60">
-              <button
-                type="button"
-                onClick={undo}
-                disabled={!canUndo}
-                title="Undo (Ctrl+Z)"
-                className="rounded-md p-1.5 text-slate-600 transition hover:bg-white disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-700"
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={redo}
-                disabled={!canRedo}
-                title="Redo (Ctrl+Shift+Z)"
-                className="rounded-md p-1.5 text-slate-600 transition hover:bg-white disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-700"
-              >
-                <Redo2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setProjectsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              <FolderKanban className="h-3.5 w-3.5 text-indigo-500" />
-              Projects &amp; Codes
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              title="Preferences & Backups"
-              aria-label="Preferences and Backups"
-              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-            >
-              <Settings className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                updateSettings({ theme: data.settings.theme === 'dark' ? 'light' : 'dark' })
-              }
-              title="Toggle light/dark theme"
-              aria-label="Toggle theme"
-              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-            >
-              {data.settings.theme === 'dark' ? (
-                <Sun className="h-3.5 w-3.5" />
-              ) : (
-                <Moon className="h-3.5 w-3.5" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHelpOpen(true)}
-              title="Shortcuts & Tips"
-              aria-label="Help and shortcuts"
-              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content (centered vertically when compact, drag handle to reposition) */}
+    <div className="flex min-h-screen flex-col bg-neutral-100 text-neutral-900 transition-colors dark:bg-neutral-950 dark:text-neutral-100">
+      {/* Main Content (positioned slightly above vertical center via pb-[10vh], draggable) */}
       <main
         ref={mainAreaRef}
-        className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 py-4 sm:px-6"
+        className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-4 pt-4 pb-[10vh] sm:px-6"
       >
         <div
           ref={workspaceRef}
           style={{
             transform: effectiveOffsetY !== 0 ? `translateY(${effectiveOffsetY}px)` : undefined,
           }}
-          className={`my-auto w-full space-y-4 ${isDraggingLayout ? 'select-none' : 'transition-transform duration-150 ease-out'}`}
+          className={`my-auto w-full space-y-3.5 ${isDraggingLayout ? 'select-none' : 'transition-transform duration-150 ease-out'}`}
         >
           {/* Subtle Drag Handle */}
           <div className="flex items-center justify-center gap-2">
@@ -405,8 +254,8 @@ export function App() {
                   setSavedOffsetY(0);
                 }
               }}
-              title="Drag to move workspace up or down · Double-click to center"
-              className="group inline-flex cursor-grab items-center gap-1.5 rounded-full border border-transparent px-3 py-0.5 text-slate-300 transition hover:border-slate-200 hover:bg-white hover:text-slate-500 hover:shadow-xs active:cursor-grabbing dark:text-slate-700 dark:hover:border-slate-800 dark:hover:bg-slate-900 dark:hover:text-slate-400"
+              title="Drag to move workspace up or down · Double-click to reset"
+              className="group inline-flex cursor-grab items-center gap-1.5 rounded-full border border-transparent px-3 py-0.5 text-neutral-400 transition hover:border-neutral-300 hover:bg-white hover:text-neutral-600 hover:shadow-xs active:cursor-grabbing dark:text-neutral-600 dark:hover:border-neutral-800 dark:hover:bg-neutral-900 dark:hover:text-neutral-300"
             >
               <GripHorizontal className="h-4 w-4" />
               <span className="hidden text-[11px] font-medium group-hover:inline">
@@ -417,12 +266,164 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setSavedOffsetY(0)}
-                className="rounded-full px-2 py-0.5 text-[11px] font-medium text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                className="rounded-full px-2 py-0.5 text-[11px] font-medium text-neutral-500 transition hover:bg-neutral-200 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
               >
-                Center
+                Reset position
               </button>
             )}
           </div>
+
+          {/* Unified Top Banner (moves with workspace) */}
+          <header className="rounded-xl border border-neutral-200 bg-white px-5 py-3.5 shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3.5">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-white shadow-xs dark:bg-neutral-100 dark:text-neutral-900">
+                    <Clock className="h-4 w-4" />
+                  </div>
+                  <span className="text-base font-semibold tracking-tight text-neutral-900 dark:text-white">
+                    TimeFlow
+                  </span>
+                </div>
+
+                {/* Live Running Pill OR Instant Resume Pill */}
+                {runningEntry ? (
+                  <div className="flex items-center gap-2.5 rounded-full border border-emerald-500/35 bg-emerald-50 px-3.5 py-1.5 text-[13px] dark:border-emerald-500/30 dark:bg-emerald-950/50">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                    <span className="font-medium text-emerald-950 dark:text-emerald-100">
+                      {runningProject?.name ?? 'Project'}
+                    </span>
+                    {runningTaskCode && (
+                      <span className="text-emerald-800/80 dark:text-emerald-300/80">
+                        · {runningTaskCode.code}
+                      </span>
+                    )}
+                    <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">
+                      {formatLiveClock(runningElapsedSecs)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => stopEntry(runningEntry.id)}
+                      className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-medium text-white transition hover:bg-emerald-700"
+                    >
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                      Stop
+                    </button>
+                  </div>
+                ) : lastStoppedToday ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-full border border-neutral-200 bg-neutral-100 px-3.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-800">
+                    <span className="text-neutral-600 dark:text-neutral-300">
+                      Last:{' '}
+                      <strong className="font-medium text-neutral-900 dark:text-white">
+                        {lastStoppedProject?.name ?? 'Project'}
+                      </strong>
+                      {lastStoppedTaskCode ? ` · ${lastStoppedTaskCode.code}` : ''}{' '}
+                      <span className="tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
+                        (stopped{' '}
+                        {formatTimeDisplay(lastStoppedToday.endTimeMs, data.settings.timeFormat)})
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        reopenEntry(lastStoppedToday.id);
+                        showToast('Resumed previous block');
+                      }}
+                      title="Continue the same entry (removes End Time as if you hadn't stopped)"
+                      className="inline-flex items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" />
+                      Resume Block
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        switchTask(lastStoppedToday.projectId, lastStoppedToday.taskCodeId)
+                      }
+                      title="Start a brand-new block right now with this project & code"
+                      className="inline-flex items-center gap-1 rounded-full border border-neutral-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-600"
+                    >
+                      <Play className="h-2.5 w-2.5 fill-current" />
+                      Start New
+                    </button>
+                  </div>
+                ) : (
+                  <span className="hidden text-xs text-neutral-400 sm:inline dark:text-neutral-500">
+                    Ready — pick a project to start tracking
+                  </span>
+                )}
+              </div>
+
+              {/* Right Controls */}
+              <div className="flex items-center gap-2">
+                <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-700 dark:bg-neutral-800">
+                  <button
+                    type="button"
+                    onClick={undo}
+                    disabled={!canUndo}
+                    title="Undo (Ctrl+Z)"
+                    className="rounded-md p-1.5 text-neutral-600 transition hover:bg-white disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                  >
+                    <Undo2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={redo}
+                    disabled={!canRedo}
+                    title="Redo (Ctrl+Shift+Z)"
+                    className="rounded-md p-1.5 text-neutral-600 transition hover:bg-white disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                  >
+                    <Redo2 className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setProjectsOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-800 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700"
+                >
+                  <FolderKanban className="h-4 w-4 text-neutral-600 dark:text-neutral-300" />
+                  Projects &amp; Codes
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  title="Preferences & Backups"
+                  aria-label="Preferences and Backups"
+                  className="rounded-lg border border-neutral-200 bg-white p-2 text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                >
+                  <Settings className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings({ theme: data.settings.theme === 'dark' ? 'light' : 'dark' })
+                  }
+                  title="Toggle light/dark theme"
+                  aria-label="Toggle theme"
+                  className="rounded-lg border border-neutral-200 bg-white p-2 text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                >
+                  {data.settings.theme === 'dark' ? (
+                    <Sun className="h-4 w-4" />
+                  ) : (
+                    <Moon className="h-4 w-4" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setHelpOpen(true)}
+                  title="Shortcuts & Tips"
+                  aria-label="Help and shortcuts"
+                  className="rounded-lg border border-neutral-200 bg-white p-2 text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                >
+                  <HelpCircle className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </header>
 
           <QuickSwitchBar
             projects={data.projects}
@@ -437,7 +438,7 @@ export function App() {
             quickInputRef={quickInputRef}
           />
 
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.85fr)_minmax(360px,1fr)]">
             <TimeLogTable
               entries={data.entries}
               projects={data.projects}
@@ -501,7 +502,7 @@ export function App() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900">
+        <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white shadow-lg dark:bg-neutral-100 dark:text-neutral-900">
           {toast}
         </div>
       )}

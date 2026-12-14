@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Archive, Pin, Plus, Trash2, X } from 'lucide-react';
 import type { Project, TaskCode } from '../domain/types';
 import { PROJECT_COLORS } from '../store/timeStore';
@@ -46,6 +46,15 @@ export function ProjectsModal({
 
   const [codeDrafts, setCodeDrafts] = useState<Record<string, { code: string; label: string }>>({});
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const visibleProjects = projects.filter((p) => (showArchived ? true : !p.archived));
@@ -66,15 +75,21 @@ export function ProjectsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-[1px]">
-      <div className="flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-full w-full max-w-xl flex-col border-l border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+            <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
               Projects &amp; Task Codes
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
               Pin projects to show them in the quick-switch bar. Each project manages its own CCNs.
             </p>
           </div>
@@ -82,7 +97,7 @@ export function ProjectsModal({
             type="button"
             onClick={onClose}
             aria-label="Close projects drawer"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
           >
             <X className="h-4 w-4" />
           </button>
@@ -91,7 +106,7 @@ export function ProjectsModal({
         {/* New Project Form */}
         <form
           onSubmit={handleCreateProject}
-          className="border-b border-slate-200 bg-slate-50/70 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-950/40"
+          className="border-b border-neutral-200 bg-neutral-50 px-5 py-3.5 dark:border-neutral-800 dark:bg-neutral-950/50"
         >
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -99,7 +114,7 @@ export function ProjectsModal({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="New project name (e.g. Apollo Portal)"
-              className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="min-w-[180px] flex-1 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs text-neutral-900 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
             />
             <div className="flex items-center gap-1">
               {PROJECT_COLORS.map((c) => (
@@ -109,7 +124,7 @@ export function ProjectsModal({
                   onClick={() => setNewColor(c)}
                   aria-label={`Select color ${c}`}
                   className={`h-4 w-4 rounded-full transition ${
-                    newColor === c ? 'ring-2 ring-slate-900 ring-offset-1 dark:ring-white' : ''
+                    newColor === c ? 'ring-2 ring-neutral-900 ring-offset-1 dark:ring-white' : ''
                   }`}
                   style={{ backgroundColor: c }}
                 />
@@ -122,19 +137,19 @@ export function ProjectsModal({
               value={firstCode}
               onChange={(e) => setFirstCode(e.target.value)}
               placeholder="Initial task code / CCN (optional)"
-              className="w-44 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="w-44 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
             />
             <input
               type="text"
               value={firstLabel}
               onChange={(e) => setFirstLabel(e.target.value)}
               placeholder="Description (optional)"
-              className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="flex-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
             />
             <button
               type="submit"
               disabled={!newName.trim()}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700 disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Project
@@ -145,15 +160,15 @@ export function ProjectsModal({
         {/* Project List */}
         <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
               {visibleProjects.length} {visibleProjects.length === 1 ? 'project' : 'projects'}
             </span>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
               <input
                 type="checkbox"
                 checked={showArchived}
                 onChange={(e) => setShowArchived(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                className="h-3.5 w-3.5 rounded border-neutral-300 text-neutral-800"
               />
               Show archived
             </label>
@@ -166,8 +181,8 @@ export function ProjectsModal({
                 key={project.id}
                 className={`rounded-xl border p-3.5 ${
                   project.archived
-                    ? 'border-slate-200/60 bg-slate-50/50 opacity-70 dark:border-slate-800 dark:bg-slate-900/40'
-                    : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                    ? 'border-neutral-200/60 bg-neutral-50/50 opacity-70 dark:border-neutral-800 dark:bg-neutral-900/40'
+                    : 'border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -181,7 +196,7 @@ export function ProjectsModal({
                       value={project.name}
                       onChange={(e) => onUpdateProject(project.id, { name: e.target.value })}
                       aria-label="Project name"
-                      className="w-full rounded px-1.5 py-0.5 text-sm font-semibold text-slate-800 outline-none focus:bg-slate-50 focus:ring-1 focus:ring-indigo-400 dark:text-slate-100 dark:focus:bg-slate-800"
+                      className="w-full rounded px-1.5 py-0.5 text-sm font-semibold text-neutral-900 outline-none focus:bg-neutral-50 focus:ring-1 focus:ring-neutral-400 dark:text-neutral-100 dark:focus:bg-neutral-800"
                     />
                   </div>
                   <div className="flex items-center gap-1">
@@ -191,8 +206,8 @@ export function ProjectsModal({
                       title={project.pinned ? 'Unpin from quick-switch bar' : 'Pin to quick-switch bar'}
                       className={`rounded-md p-1.5 transition ${
                         project.pinned
-                          ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400'
-                          : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'bg-neutral-200 text-neutral-900 dark:bg-neutral-700 dark:text-white'
+                          : 'text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800'
                       }`}
                     >
                       <Pin className="h-3.5 w-3.5" />
@@ -201,7 +216,7 @@ export function ProjectsModal({
                       type="button"
                       onClick={() => onUpdateProject(project.id, { archived: !project.archived })}
                       title={project.archived ? 'Restore project' : 'Archive project'}
-                      className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      className="rounded-md p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                     >
                       <Archive className="h-3.5 w-3.5" />
                     </button>
@@ -209,7 +224,7 @@ export function ProjectsModal({
                       type="button"
                       onClick={() => onDeleteProject(project.id)}
                       title="Delete project"
-                      className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                      className="rounded-md p-1.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -217,7 +232,7 @@ export function ProjectsModal({
                 </div>
 
                 {/* Task Codes */}
-                <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                <div className="mt-3 space-y-1.5 border-t border-neutral-100 pt-2.5 dark:border-neutral-800">
                   {project.taskCodes.map((tc) => (
                     <div key={tc.id} className="flex items-center gap-1.5 text-xs">
                       <input
@@ -227,7 +242,7 @@ export function ProjectsModal({
                           onUpdateTaskCode(project.id, tc.id, { code: e.target.value })
                         }
                         aria-label="Task code"
-                        className="w-28 rounded border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-700 outline-none focus:border-indigo-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        className="w-28 rounded border border-neutral-200 bg-neutral-50 px-2 py-1 font-medium text-neutral-800 outline-none focus:border-neutral-400 focus:bg-white dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
                       />
                       <input
                         type="text"
@@ -237,7 +252,7 @@ export function ProjectsModal({
                           onUpdateTaskCode(project.id, tc.id, { label: e.target.value })
                         }
                         aria-label="Task label"
-                        className="flex-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600 outline-none focus:border-indigo-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                        className="flex-1 rounded border border-neutral-200 bg-neutral-50 px-2 py-1 text-neutral-700 outline-none focus:border-neutral-400 focus:bg-white dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
                       />
                       <button
                         type="button"
@@ -247,8 +262,8 @@ export function ProjectsModal({
                         title="Set as default task code when clicking project favorite"
                         className={`rounded p-1 ${
                           tc.pinned
-                            ? 'text-indigo-600 dark:text-indigo-400'
-                            : 'text-slate-400 hover:text-slate-600'
+                            ? 'text-neutral-900 dark:text-white'
+                            : 'text-neutral-400 hover:text-neutral-600'
                         }`}
                       >
                         <Pin className="h-3 w-3" />
@@ -257,7 +272,7 @@ export function ProjectsModal({
                         type="button"
                         onClick={() => onDeleteTaskCode(project.id, tc.id)}
                         title="Remove task code"
-                        className="rounded p-1 text-slate-400 hover:text-rose-600"
+                        className="rounded p-1 text-neutral-400 hover:text-rose-600"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -276,7 +291,7 @@ export function ProjectsModal({
                         }))
                       }
                       placeholder="New code (CCN)"
-                      className="w-28 rounded border border-dashed border-slate-300 bg-transparent px-2 py-1 text-xs text-slate-700 outline-none focus:border-indigo-400 dark:border-slate-700 dark:text-slate-200"
+                      className="w-28 rounded border border-dashed border-neutral-300 bg-transparent px-2 py-1 text-xs text-neutral-800 outline-none focus:border-neutral-500 dark:border-neutral-700 dark:text-neutral-200"
                     />
                     <input
                       type="text"
@@ -298,7 +313,7 @@ export function ProjectsModal({
                         }
                       }}
                       placeholder="Task description"
-                      className="flex-1 rounded border border-dashed border-slate-300 bg-transparent px-2 py-1 text-xs text-slate-700 outline-none focus:border-indigo-400 dark:border-slate-700 dark:text-slate-200"
+                      className="flex-1 rounded border border-dashed border-neutral-300 bg-transparent px-2 py-1 text-xs text-neutral-800 outline-none focus:border-neutral-500 dark:border-neutral-700 dark:text-neutral-200"
                     />
                     <button
                       type="button"
@@ -311,7 +326,7 @@ export function ProjectsModal({
                           [project.id]: { code: '', label: '' },
                         }));
                       }}
-                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      className="inline-flex items-center gap-1 rounded border border-neutral-200 bg-neutral-50 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
                     >
                       <Plus className="h-3 w-3" />
                       Code

@@ -41,7 +41,7 @@ export function ConsolidatedSummary({
   const todayKey = toDateKey(nowMs);
   const [period, setPeriod] = useState<SummaryPeriod>('today');
   const [anchorDateKey, setAnchorDateKey] = useState<string>(todayKey);
-  const [includeLive, setIncludeLive] = useState<boolean>(false);
+  const [includeLive, setIncludeLive] = useState<boolean>(true);
   const [expandedProjectIds, setExpandedProjectIds] = useState<Set<string>>(new Set());
   const [expandedTaskKeys, setExpandedTaskKeys] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);
@@ -114,30 +114,35 @@ export function ConsolidatedSummary({
   };
 
   return (
-    <aside className="rounded-xl border border-slate-200/90 bg-white shadow-xs lg:sticky lg:top-4 dark:border-slate-800 dark:bg-slate-900">
+    <aside className="rounded-xl border border-neutral-200 bg-white shadow-xs lg:sticky lg:top-4 dark:border-neutral-800 dark:bg-neutral-900">
       {/* Header */}
-      <div className="border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-indigo-500" />
-            <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Consolidated Totals
-            </h2>
+      <div className="border-b border-neutral-100 px-5 py-4 dark:border-neutral-800">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-neutral-700 dark:text-neutral-300" />
+              <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-white">
+                Timesheet Summary
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+              Combines repeated blocks per project &amp; code for easy reading.
+            </p>
           </div>
           <button
             type="button"
             onClick={handleCopySummary}
             disabled={result.projects.length === 0}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           >
             {copied ? (
               <>
-                <Check className="h-3 w-3 text-emerald-500" />
+                <Check className="h-3.5 w-3.5 text-emerald-500" />
                 Copied
               </>
             ) : (
               <>
-                <Copy className="h-3 w-3" />
+                <Copy className="h-3.5 w-3.5" />
                 Copy
               </>
             )}
@@ -145,8 +150,8 @@ export function ConsolidatedSummary({
         </div>
 
         {/* Period Tabs */}
-        <div className="mt-2.5 flex items-center justify-between gap-2">
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="inline-flex rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800">
             {(
               [
                 { id: 'today', label: 'Today' },
@@ -161,10 +166,10 @@ export function ConsolidatedSummary({
                   setPeriod(tab.id);
                   if (tab.id === 'today') setAnchorDateKey(todayKey);
                 }}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                className={`rounded-md px-3 py-1 text-xs font-medium transition ${
                   period === tab.id
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-700 dark:text-white'
+                    : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200'
                 }`}
               >
                 {tab.label}
@@ -180,9 +185,9 @@ export function ConsolidatedSummary({
                 onClick={() =>
                   setAnchorDateKey((k) => addDaysToDateKey(k, period === 'week' ? -7 : -1))
                 }
-                className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-4 w-4" />
               </button>
               <button
                 type="button"
@@ -190,15 +195,15 @@ export function ConsolidatedSummary({
                 onClick={() =>
                   setAnchorDateKey((k) => addDaysToDateKey(k, period === 'week' ? 7 : 1))
                 }
-                className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-4 w-4" />
               </button>
             </div>
           )}
         </div>
 
-        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="mt-2.5 flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
           <span>{range.label}</span>
           {result.hasRunning && (
             <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
@@ -206,18 +211,20 @@ export function ConsolidatedSummary({
                 type="checkbox"
                 checked={includeLive}
                 onChange={(e) => setIncludeLive(e.target.checked)}
-                className="h-3 w-3 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                className="h-3.5 w-3.5 rounded border-neutral-300 text-emerald-600 focus:ring-emerald-500 dark:border-neutral-600"
               />
-              <span className="text-emerald-600 dark:text-emerald-400">+ Live timer</span>
+              <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                Include live timer
+              </span>
             </label>
           )}
         </div>
       </div>
 
       {/* Consolidated Project List */}
-      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
         {result.projects.length === 0 ? (
-          <div className="px-4 py-10 text-center text-xs text-slate-400 dark:text-slate-500">
+          <div className="px-5 py-10 text-center text-xs text-neutral-400 dark:text-neutral-500">
             No logged entries for this period.
           </div>
         ) : (
@@ -230,45 +237,45 @@ export function ConsolidatedSummary({
                 key={proj.projectId}
                 onMouseEnter={() => onHighlightProject(proj.projectId)}
                 onMouseLeave={() => onHighlightProject(null)}
-                className="px-5 py-3.5 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                className="px-5 py-3.5 transition hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
               >
                 {/* Project Row */}
                 <button
                   type="button"
                   onClick={() => toggleProjectExpand(proj.projectId)}
-                  className="flex w-full items-start justify-between gap-2 text-left"
+                  className="flex w-full items-start justify-between gap-3 text-left"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                           proj.hasRunning ? 'animate-pulse' : ''
                         }`}
                         style={{ backgroundColor: proj.projectColor }}
                       />
-                      <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                      <span className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                         {proj.projectName}
                       </span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                        {proj.entryCount} {proj.entryCount === 1 ? 'block' : 'blocks'}
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+                        {proj.entryCount === 1 ? '1 block' : `${proj.entryCount} blocks merged`}
                       </span>
                     </div>
                   </div>
 
                   <div className="tabular-nums shrink-0 text-right">
-                    <div className="text-base font-bold leading-tight text-slate-900 dark:text-white">
+                    <div className="text-base font-bold leading-tight text-neutral-900 dark:text-white">
                       {proj.displayHours.toFixed(1)}
-                      <span className="ml-0.5 text-xs font-normal text-slate-400">hrs</span>
+                      <span className="ml-1 text-xs font-normal text-neutral-400">hrs</span>
                     </div>
-                    <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                    <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
                       {formatDurationExact(proj.exactSeconds)}
                     </div>
                   </div>
                 </button>
 
-                {/* Task Code Breakdown (Always neatly listed per project) */}
+                {/* Task Code Breakdown */}
                 {showTasksInline && (
-                  <div className="mt-2 space-y-1 border-l-2 border-slate-100 pl-3 dark:border-slate-800">
+                  <div className="mt-2.5 space-y-1 border-l-2 border-neutral-200 pl-3 dark:border-neutral-700">
                     {proj.taskCodes.map((tc) => {
                       const tKey = `${proj.projectId}::${tc.taskCodeId ?? 'none'}`;
                       const isTaskExpanded = isExpanded || expandedTaskKeys.has(tKey);
@@ -277,37 +284,37 @@ export function ConsolidatedSummary({
                           <button
                             type="button"
                             onClick={() => toggleTaskExpand(tKey)}
-                            className="flex w-full items-center justify-between gap-2 rounded py-0.5 text-left text-xs transition hover:text-indigo-600 dark:hover:text-indigo-400"
+                            className="flex w-full items-center justify-between gap-2 rounded py-0.5 text-left text-[13px] transition hover:text-neutral-950 dark:hover:text-white"
                           >
-                            <span className="flex min-w-0 items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                            <span className="flex min-w-0 items-center gap-1.5 text-neutral-700 dark:text-neutral-300">
                               <ChevronDown
-                                className={`h-3 w-3 shrink-0 text-slate-400 transition-transform ${
+                                className={`h-3.5 w-3.5 shrink-0 text-neutral-400 transition-transform ${
                                   isTaskExpanded ? 'rotate-0' : '-rotate-90'
                                 }`}
                               />
                               <span className="font-medium">{tc.code}</span>
                               {tc.label && (
-                                <span className="truncate text-slate-400 dark:text-slate-500">
+                                <span className="truncate text-neutral-400 dark:text-neutral-500">
                                   — {tc.label}
                                 </span>
                               )}
                             </span>
-                            <span className="tabular-nums shrink-0 font-medium text-slate-700 dark:text-slate-200">
+                            <span className="tabular-nums shrink-0 font-medium text-neutral-800 dark:text-neutral-200">
                               {tc.displayHours.toFixed(1)}
-                              <span className="ml-1 text-[10px] font-normal text-slate-400">
+                              <span className="ml-1 text-[11px] font-normal text-neutral-400">
                                 ({formatDurationExact(tc.exactSeconds)})
                               </span>
                             </span>
                           </button>
 
                           {isTaskExpanded && (
-                            <div className="mt-1 space-y-0.5 pl-4 pb-1">
+                            <div className="mt-1 space-y-0.5 pl-5 pb-1">
                               {tc.entries.map((e) => (
                                 <div
                                   key={e.id}
                                   onMouseEnter={() => onHighlightEntry(e.id)}
                                   onMouseLeave={() => onHighlightEntry(null)}
-                                  className="tabular-nums flex items-center justify-between text-[11px] text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200"
+                                  className="tabular-nums flex items-center justify-between text-xs text-neutral-400 hover:text-neutral-700 dark:text-neutral-500 dark:hover:text-neutral-200"
                                 >
                                   <span>
                                     {period === 'week' ? `${e.dateKey.slice(5)} · ` : ''}
@@ -317,7 +324,7 @@ export function ConsolidatedSummary({
                                       : 'Running'}
                                   </span>
                                   {e.notes && (
-                                    <span className="ml-2 max-w-[130px] truncate italic">
+                                    <span className="ml-2 max-w-[140px] truncate italic">
                                       {e.notes}
                                     </span>
                                   )}
@@ -338,23 +345,23 @@ export function ConsolidatedSummary({
 
       {/* Grand Total Footer */}
       {result.projects.length > 0 && (
-        <div className="flex items-center justify-between rounded-b-xl border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <div className="flex items-center justify-between rounded-b-xl border-t border-neutral-200 bg-neutral-50 px-5 py-3.5 dark:border-neutral-800 dark:bg-neutral-900">
           <div>
-            <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <div className="text-[13px] font-semibold text-neutral-800 dark:text-neutral-200">
               Total ({result.projects.length}{' '}
               {result.projects.length === 1 ? 'project' : 'projects'})
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-slate-500">
+            <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
               {settings.roundingMode === 'exact_sum_then_round'
                 ? 'Summed from exact timestamps'
                 : 'Summed from 0.1h segments'}
             </div>
           </div>
           <div className="tabular-nums text-right">
-            <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400">
+            <div className="text-xl font-bold text-neutral-900 dark:text-white">
               {result.totalDisplayHours.toFixed(1)} hrs
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="text-xs text-neutral-500 dark:text-neutral-400">
               {formatDurationExact(result.totalExactSeconds)} exact
             </div>
           </div>
