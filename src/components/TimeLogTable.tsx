@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CornerDownLeft,
   Play,
   Plus,
@@ -8,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { consolidateEntries } from '../domain/consolidation';
+import { findEntryOverlaps } from '../domain/overlaps';
 import {
   computeEntryExactSeconds,
   formatDateHeading,
@@ -19,6 +21,7 @@ import {
   toDateKey,
 } from '../domain/timeParser';
 import type { AppSettings, Project, TimeEntry } from '../domain/types';
+import { SearchableCombobox, type ComboboxOption } from './SearchableCombobox';
 
 interface TimeLogTableProps {
   entries: TimeEntry[];
@@ -43,6 +46,8 @@ interface TimeLogTableProps {
   onShowToast: (msg: string) => void;
 }
 
+type RowCellKey = 'project' | 'taskCode' | 'start' | 'end' | 'notes';
+
 interface TimeCellInputProps {
   valueMs: number | null;
   dateKey: string;
@@ -50,7 +55,9 @@ interface TimeCellInputProps {
   referenceMs?: number;
   timeFormat: AppSettings['timeFormat'];
   placeholder?: string;
+  inputRef?: (el: HTMLInputElement | null) => void;
   onCommit: (nextMs: number) => void;
+  onAdvance?: () => void;
   onClearEnd?: () => void;
   onInvalid: (reason: string) => void;
 }
@@ -62,7 +69,9 @@ function TimeCellInput({
   referenceMs,
   timeFormat,
   placeholder,
+  inputRef,
   onCommit,
+  onAdvance,
   onClearEnd,
   onInvalid,
 }: TimeCellInputProps) {
@@ -103,6 +112,7 @@ function TimeCellInput({
 
   return (
     <input
+      ref={inputRef}
       type="text"
       value={editing ? draft : formatted}
       placeholder={placeholder}
@@ -117,7 +127,12 @@ function TimeCellInput({
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          e.currentTarget.blur();
+          commitDraft();
+          if (onAdvance) {
+            window.setTimeout(onAdvance, 0);
+          } else {
+            e.currentTarget.blur();
+          }
         } else if (e.key === 'Escape') {
           setEditing(false);
           setDraft(formatted);
@@ -130,7 +145,7 @@ function TimeCellInput({
 }
 
 const LOG_GRID_COLS =
-  'md:grid-cols-[minmax(140px,1.15fr)_minmax(175px,1.4fr)_86px_86px_68px_minmax(110px,1.1fr)_124px]';
+  'md:grid-cols-[minmax(145px,1.15fr)_minmax(180px,1.4fr)_86px_86px_68px_minmax(110px,1.1fr)_124px]';
 
 export function TimeLogTable({
   entries,
@@ -148,13 +163,24 @@ export function TimeLogTable({
   onAddTaskCodeInline,
   onShowToast,
 }: TimeLogTableProps) {
-  const [inlineAddForEntryId, setInlineAddForEntryId] = useState<string | null>(null);
-  const [newCodeText, setNewCodeText] = useState('');
-  const [newCodeLabel, setNewCodeLabel] = useState('');
+  const cellRefs = useRef<Map<string, HTMLElement>>(new Map());
+
+  const setCellRef = (entryId: string, col: RowCellKey) => (el: HTMLElement | null) => {
+    const key = `${entryId}::${col}`;
+    if (el) cellRefs.current.set(key, el);
+    else cellRefs.current.delete(key);
+  };
+
+  const focusCell = (entryId: string, col: RowCellKey) => {
+    const el = cellRefs.current.get(`${entryId}::${col}`);
+    el?.focus();
+  };
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const activeProjects = useMemo(() => projects.filter((p) => !p.archived), [projects]);
   const todayKey = toDateKey(nowMs);
+
+  const overlapMap = useMemo(() => findEntryOverlaps(entries), [entries]);
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, TimeEntry[]>();
@@ -175,14 +201,16 @@ export function TimeLogTable({
         projects,
         roundingMode: settings.roundingMode,
       });
+      const overlapCount = dayEntries.filter((e) => overlapMap.has(e.id)).length;
       return {
         dateKey,
         entries: dayEntries,
         totalHours: daySummary.totalDisplayHours,
         totalExactSeconds: daySummary.totalExactSeconds,
+        overlapCount,
       };
     });
-  }, [entries, projects, settings.roundingMode]);
+  }, [entries, projects, settings.roundingMode, overlapMap]);
 
   const handleInsertAbove = (entry: TimeEntry) => {
     const defaultStart = Math.max(entry.startTimeMs - 30 * 60 * 1000, entry.startTimeMs);
@@ -236,7 +264,7 @@ export function TimeLogTable({
           className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-900"
         >
           {/* Day Header */}
-          <div className="flex items-center justify-between border-b border-neutral-100 bg-neutral-50/80 px-5 py-3 dark:border-neutral-800 dark:bg-neutral-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 bg-neutral-50/80 px-5 py-3 dark:border-neutral-800 dark:bg-neutral-900">
             <div className="flex items-center gap-3">
               <h2 className="text-[13px] font-semibold tracking-wide text-neutral-800 uppercase dark:text-neutral-200">
                 {formatDateHeading(day.dateKey, todayKey)}
@@ -262,6 +290,12 @@ export function TimeLogTable({
                 <Plus className="h-3.5 w-3.5" />
                 Add
               </button>
+              {day.overlapCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-300">
+                  <AlertTriangle className="h-3 w-3" />
+                  Overlap detected
+                </span>
+              )}
             </div>
             <div className="tabular-nums flex items-center gap-2.5 text-xs">
               <span className="text-neutral-400 dark:text-neutral-500">
@@ -305,6 +339,21 @@ export function TimeLogTable({
                   const isHighlighted =
                     highlightedEntryId === entry.id ||
                     (highlightedProjectId !== null && highlightedProjectId === entry.projectId);
+                  const overlap = overlapMap.get(entry.id);
+
+                  const rowProjectOptions: ComboboxOption[] = projects
+                    .filter((p) => !p.archived || p.id === entry.projectId)
+                    .map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      colorDot: isRunning && p.id === entry.projectId ? '#10b981' : p.color,
+                    }));
+
+                  const rowTaskCodeOptions: ComboboxOption[] = projectCodes.map((tc) => ({
+                    value: tc.id,
+                    label: tc.code,
+                    sublabel: tc.label || undefined,
+                  }));
 
                   return (
                     <div
@@ -315,261 +364,241 @@ export function TimeLogTable({
                           handleInsertAbove(entry);
                         }
                       }}
-                      className={`group relative grid grid-cols-1 items-center gap-2.5 px-5 py-2.5 transition ${LOG_GRID_COLS} ${
+                      className={`group relative px-5 py-2.5 transition ${
                         isHighlighted
                           ? 'bg-neutral-100 dark:bg-neutral-800/90'
-                          : isRunning
-                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20'
-                            : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40'
+                          : overlap
+                            ? 'bg-amber-50/40 dark:bg-amber-950/15'
+                            : isRunning
+                              ? 'bg-emerald-50/50 dark:bg-emerald-950/20'
+                              : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40'
                       }`}
                     >
-                      {/* Project Selector */}
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${isRunning ? 'animate-pulse' : ''}`}
-                          style={{
-                            backgroundColor: isRunning
-                              ? '#10b981'
-                              : project?.color ?? '#737373',
-                          }}
-                        />
-                        <select
-                          aria-label="Project"
-                          value={entry.projectId}
-                          onChange={(e) => {
-                            const nextProj = projectMap.get(e.target.value);
-                            const defaultTc =
-                              nextProj?.taskCodes.find((t) => !t.archived && t.pinned) ??
-                              nextProj?.taskCodes.find((t) => !t.archived) ??
-                              null;
-                            onUpdateEntry(entry.id, {
-                              projectId: e.target.value,
-                              taskCodeId: defaultTc?.id ?? null,
-                            });
-                          }}
-                          className="min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent py-1 pr-1 text-[13px] font-medium text-neutral-900 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-100 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
+                      <div className={`grid grid-cols-1 items-center gap-2.5 ${LOG_GRID_COLS}`}>
+                        {/* Project Searchable Combobox */}
+                        <div className="min-w-0">
+                          <SearchableCombobox
+                            buttonRef={setCellRef(entry.id, 'project')}
+                            ariaLabel="Project"
+                            value={entry.projectId}
+                            options={rowProjectOptions}
+                            placeholder={project?.name ?? 'Unknown Project'}
+                            searchPlaceholder="Filter projects…"
+                            onChange={(nextPid) => {
+                              const nextProj = projectMap.get(nextPid);
+                              const defaultTc =
+                                nextProj?.taskCodes.find((t) => !t.archived && t.pinned) ??
+                                nextProj?.taskCodes.find((t) => !t.archived) ??
+                                null;
+                              onUpdateEntry(entry.id, {
+                                projectId: nextPid,
+                                taskCodeId: defaultTc?.id ?? null,
+                              });
+                            }}
+                            onSelectedAdvance={() => focusCell(entry.id, 'taskCode')}
+                            className="font-medium text-neutral-900 dark:text-neutral-100"
+                          />
+                        </div>
+
+                        {/* Task Code (CCN) Searchable Combobox + Inline Create */}
+                        <div className="min-w-0">
+                          <SearchableCombobox
+                            buttonRef={setCellRef(entry.id, 'taskCode')}
+                            ariaLabel="Task code"
+                            value={entry.taskCodeId ?? ''}
+                            options={rowTaskCodeOptions}
+                            allowEmptyOption={{ value: '', label: 'No task code' }}
+                            searchPlaceholder="Filter codes…"
+                            onChange={(val) => {
+                              onUpdateEntry(entry.id, { taskCodeId: val || null });
+                            }}
+                            onCreateNew={
+                              project
+                                ? (code, label) => {
+                                    const tcId = onAddTaskCodeInline(entry.projectId, code, label);
+                                    onUpdateEntry(entry.id, { taskCodeId: tcId });
+                                  }
+                                : undefined
+                            }
+                            onSelectedAdvance={() => focusCell(entry.id, 'start')}
+                            className="text-neutral-600 dark:text-neutral-300"
+                          />
+                        </div>
+
+                        {/* Start Time */}
+                        <div className="min-w-0">
+                          <TimeCellInput
+                            inputRef={setCellRef(entry.id, 'start')}
+                            valueMs={entry.startTimeMs}
+                            dateKey={entry.dateKey}
+                            role="start"
+                            timeFormat={settings.timeFormat}
+                            onCommit={(nextStartMs) => {
+                              if (entry.endTimeMs !== null && nextStartMs > entry.endTimeMs) {
+                                onShowToast(
+                                  'Start time adjusted past End time — please update End time',
+                                );
+                                onUpdateEntry(entry.id, {
+                                  startTimeMs: nextStartMs,
+                                  endTimeMs: nextStartMs,
+                                });
+                              } else {
+                                onUpdateEntry(entry.id, { startTimeMs: nextStartMs });
+                              }
+                            }}
+                            onAdvance={() =>
+                              focusCell(entry.id, isRunning ? 'notes' : 'end')
+                            }
+                            onInvalid={onShowToast}
+                          />
+                        </div>
+
+                        {/* End Time */}
+                        <div className="min-w-0">
+                          {isRunning ? (
+                            <button
+                              type="button"
+                              onClick={() => onStopEntry(entry.id)}
+                              title="Stop timer now"
+                              className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
+                            >
+                              <Square className="h-2.5 w-2.5 fill-current" />
+                              Stop
+                            </button>
+                          ) : (
+                            <TimeCellInput
+                              inputRef={setCellRef(entry.id, 'end')}
+                              valueMs={entry.endTimeMs}
+                              dateKey={entry.dateKey}
+                              role="end"
+                              referenceMs={entry.startTimeMs}
+                              timeFormat={settings.timeFormat}
+                              placeholder="End"
+                              onCommit={(nextEndMs) => {
+                                onUpdateEntry(entry.id, { endTimeMs: nextEndMs });
+                              }}
+                              onAdvance={() => focusCell(entry.id, 'notes')}
+                              onClearEnd={() => onReopenEntry(entry.id)}
+                              onInvalid={onShowToast}
+                            />
+                          )}
+                        </div>
+
+                        {/* Protected Hours Column */}
+                        <div
+                          className="tabular-nums text-right text-[13px]"
+                          title={
+                            isRunning
+                              ? 'Currently running'
+                              : `Exact: ${formatDurationExact(exactSecs)} (${exactSecs}s)`
+                          }
                         >
-                          {!project && <option value={entry.projectId}>Unknown Project</option>}
-                          {projects
-                            .filter((p) => !p.archived || p.id === entry.projectId)
-                            .map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                        </select>
+                          {isRunning ? (
+                            <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                              {formatLiveClock(exactSecs)}
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                              {tenths.toFixed(1)}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Notes */}
+                        <div className="min-w-0">
+                          <input
+                            ref={setCellRef(entry.id, 'notes')}
+                            type="text"
+                            value={entry.notes}
+                            placeholder="Notes…"
+                            aria-label="Entry notes"
+                            onChange={(e) => onUpdateEntry(entry.id, { notes: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            className="w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-neutral-600 placeholder-neutral-300 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
+                          />
+                        </div>
+
+                        {/* Row Actions */}
+                        <div className="flex shrink-0 items-center justify-end gap-1 text-neutral-400 transition group-hover:text-neutral-600 dark:text-neutral-500 dark:group-hover:text-neutral-300">
+                          {!isRunning && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onReopenEntry(entry.id)}
+                                title="Resume this block (reopen timer)"
+                                className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onResumeTask(entry.projectId, entry.taskCodeId)}
+                                title="Start a new block with this project & code"
+                                className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                              >
+                                <Play className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleInsertAbove(entry)}
+                            title="Insert blank row above (Shift+Enter)"
+                            className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                          >
+                            <CornerDownLeft className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteEntry(entry.id)}
+                            title="Delete entry"
+                            className="rounded p-1.5 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Task Code (CCN) Selector + Inline Add */}
-                      <div className="min-w-0">
-                        {inlineAddForEntryId === entry.id ? (
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="text"
-                              autoFocus
-                              value={newCodeText}
-                              onChange={(e) => setNewCodeText(e.target.value)}
-                              placeholder="Code"
-                              className="w-20 rounded border border-neutral-400 bg-white px-1.5 py-1 text-xs text-neutral-900 outline-none dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-100"
-                            />
-                            <input
-                              type="text"
-                              value={newCodeLabel}
-                              onChange={(e) => setNewCodeLabel(e.target.value)}
-                              placeholder="Label"
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && newCodeText.trim()) {
-                                  e.preventDefault();
-                                  const tcId = onAddTaskCodeInline(
-                                    entry.projectId,
-                                    newCodeText,
-                                    newCodeLabel,
-                                  );
-                                  onUpdateEntry(entry.id, { taskCodeId: tcId });
-                                  setInlineAddForEntryId(null);
-                                  setNewCodeText('');
-                                  setNewCodeLabel('');
-                                } else if (e.key === 'Escape') {
-                                  setInlineAddForEntryId(null);
-                                }
-                              }}
-                              className="min-w-0 flex-1 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs text-neutral-900 outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-                            />
+                      {/* Overlap Warning + 1-Click Snap */}
+                      {overlap && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-2 text-[11px] text-amber-800 dark:text-amber-300">
+                          <span className="inline-flex items-center gap-1 font-medium">
+                            <AlertTriangle className="h-3 w-3" />
+                            Overlaps another block by {formatDurationExact(overlap.overlapSeconds)}
+                          </span>
+                          {overlap.snapStartToMs !== null && (
                             <button
                               type="button"
                               onClick={() => {
-                                if (newCodeText.trim()) {
-                                  const tcId = onAddTaskCodeInline(
-                                    entry.projectId,
-                                    newCodeText,
-                                    newCodeLabel,
-                                  );
-                                  onUpdateEntry(entry.id, { taskCodeId: tcId });
-                                }
-                                setInlineAddForEntryId(null);
-                                setNewCodeText('');
-                                setNewCodeLabel('');
+                                onUpdateEntry(entry.id, { startTimeMs: overlap.snapStartToMs! });
+                                onShowToast('Snapped Start time to remove overlap');
                               }}
-                              className="rounded bg-neutral-900 px-2 py-1 text-[11px] font-medium text-white dark:bg-neutral-100 dark:text-neutral-900"
+                              className="rounded border border-amber-400/50 bg-amber-100/80 px-2 py-0.5 font-medium text-amber-900 transition hover:bg-amber-200 dark:border-amber-500/40 dark:bg-amber-900/40 dark:text-amber-200"
                             >
-                              OK
+                              Snap Start to{' '}
+                              {formatTimeDisplay(overlap.snapStartToMs, settings.timeFormat)}
                             </button>
-                          </div>
-                        ) : (
-                          <select
-                            aria-label="Task code"
-                            value={entry.taskCodeId ?? ''}
-                            onChange={(e) => {
-                              if (e.target.value === '__add_new__') {
-                                setInlineAddForEntryId(entry.id);
-                                setNewCodeText('');
-                                setNewCodeLabel('');
-                                return;
-                              }
-                              onUpdateEntry(entry.id, {
-                                taskCodeId: e.target.value || null,
-                              });
-                            }}
-                            className="w-full min-w-0 truncate rounded-md border border-transparent bg-transparent py-1 pr-1 text-[13px] text-neutral-600 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-300 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
-                          >
-                            <option value="">No task code</option>
-                            {projectCodes.map((tc) => (
-                              <option key={tc.id} value={tc.id}>
-                                {tc.code}
-                                {tc.label ? ` — ${tc.label}` : ''}
-                              </option>
-                            ))}
-                            {project && (
-                              <option value="__add_new__">+ Add code to {project.name}…</option>
-                            )}
-                          </select>
-                        )}
-                      </div>
-
-                      {/* Start Time */}
-                      <div className="min-w-0">
-                        <TimeCellInput
-                          valueMs={entry.startTimeMs}
-                          dateKey={entry.dateKey}
-                          role="start"
-                          timeFormat={settings.timeFormat}
-                          onCommit={(nextStartMs) => {
-                            if (entry.endTimeMs !== null && nextStartMs > entry.endTimeMs) {
-                              onShowToast(
-                                'Start time adjusted past End time — please update End time',
-                              );
-                              onUpdateEntry(entry.id, {
-                                startTimeMs: nextStartMs,
-                                endTimeMs: nextStartMs,
-                              });
-                            } else {
-                              onUpdateEntry(entry.id, { startTimeMs: nextStartMs });
-                            }
-                          }}
-                          onInvalid={onShowToast}
-                        />
-                      </div>
-
-                      {/* End Time */}
-                      <div className="min-w-0">
-                        {isRunning ? (
-                          <button
-                            type="button"
-                            onClick={() => onStopEntry(entry.id)}
-                            title="Stop timer now"
-                            className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
-                          >
-                            <Square className="h-2.5 w-2.5 fill-current" />
-                            Stop
-                          </button>
-                        ) : (
-                          <TimeCellInput
-                            valueMs={entry.endTimeMs}
-                            dateKey={entry.dateKey}
-                            role="end"
-                            referenceMs={entry.startTimeMs}
-                            timeFormat={settings.timeFormat}
-                            placeholder="End"
-                            onCommit={(nextEndMs) => {
-                              onUpdateEntry(entry.id, { endTimeMs: nextEndMs });
-                            }}
-                            onClearEnd={() => onReopenEntry(entry.id)}
-                            onInvalid={onShowToast}
-                          />
-                        )}
-                      </div>
-
-                      {/* Protected Hours Column */}
-                      <div
-                        className="tabular-nums text-right text-[13px]"
-                        title={
-                          isRunning
-                            ? 'Currently running'
-                            : `Exact: ${formatDurationExact(exactSecs)} (${exactSecs}s)`
-                        }
-                      >
-                        {isRunning ? (
-                          <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                            {formatLiveClock(exactSecs)}
-                          </span>
-                        ) : (
-                          <span className="font-semibold text-neutral-900 dark:text-neutral-100">
-                            {tenths.toFixed(1)}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Notes */}
-                      <div className="min-w-0">
-                        <input
-                          type="text"
-                          value={entry.notes}
-                          placeholder="Notes…"
-                          aria-label="Entry notes"
-                          onChange={(e) => onUpdateEntry(entry.id, { notes: e.target.value })}
-                          className="w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-neutral-600 placeholder-neutral-300 outline-none transition hover:border-neutral-200 focus:border-neutral-400 focus:bg-white dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:border-neutral-700 dark:focus:border-neutral-500 dark:focus:bg-neutral-800"
-                        />
-                      </div>
-
-                      {/* Row Actions */}
-                      <div className="flex shrink-0 items-center justify-end gap-1 text-neutral-400 transition group-hover:text-neutral-600 dark:text-neutral-500 dark:group-hover:text-neutral-300">
-                        {!isRunning && (
-                          <>
+                          )}
+                          {overlap.snapEndToMs !== null && (
                             <button
                               type="button"
-                              onClick={() => onReopenEntry(entry.id)}
-                              title="Resume this block (reopen timer)"
-                              className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                              onClick={() => {
+                                onUpdateEntry(entry.id, { endTimeMs: overlap.snapEndToMs! });
+                                onShowToast('Snapped End time to remove overlap');
+                              }}
+                              className="rounded border border-amber-400/50 bg-amber-100/80 px-2 py-0.5 font-medium text-amber-900 transition hover:bg-amber-200 dark:border-amber-500/40 dark:bg-amber-900/40 dark:text-amber-200"
                             >
-                              <RotateCcw className="h-3.5 w-3.5" />
+                              Snap End to{' '}
+                              {formatTimeDisplay(overlap.snapEndToMs, settings.timeFormat)}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => onResumeTask(entry.projectId, entry.taskCodeId)}
-                              title="Start a new block with this project & code"
-                              className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
-                            >
-                              <Play className="h-3.5 w-3.5" />
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleInsertAbove(entry)}
-                          title="Insert blank row above (Shift+Enter)"
-                          className="rounded p-1.5 hover:bg-neutral-200/70 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
-                        >
-                          <CornerDownLeft className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteEntry(entry.id)}
-                          title="Delete entry"
-                          className="rounded p-1.5 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { consolidateEntries } from '../consolidation';
-import { parseTimeInput, roundSecondsToTenths } from '../timeParser';
+import { findEntryOverlaps } from '../overlaps';
+import { getStaleTimerInfo, parseTimeInput, roundSecondsToTenths } from '../timeParser';
+import { buildWeekMatrix } from '../weekMatrix';
 import type { Project, TimeEntry } from '../types';
 import {
   commitChange,
@@ -192,5 +194,74 @@ describe('timeStore switching and undo/redo', () => {
     expect(data.entries).toHaveLength(1);
     expect(data.entries[0].endTimeMs).toBeNull();
     expect(data.entries[0].startTimeMs).toBe(t1);
+  });
+});
+
+describe('findEntryOverlaps', () => {
+  const t = (h: number, m: number) => new Date(2026, 11, 13, h, m, 0, 0).getTime();
+
+  it('ignores touching blocks and flags overlapping blocks with snap targets', () => {
+    const entries: TimeEntry[] = [
+      { id: 'a', dateKey: '2026-12-13', projectId: 'p1', taskCodeId: null, startTimeMs: t(9, 0), endTimeMs: t(10, 15), notes: '', createdAt: 1 },
+      { id: 'b', dateKey: '2026-12-13', projectId: 'p2', taskCodeId: null, startTimeMs: t(10, 0), endTimeMs: t(11, 0), notes: '', createdAt: 2 },
+      { id: 'c', dateKey: '2026-12-13', projectId: 'p1', taskCodeId: null, startTimeMs: t(11, 0), endTimeMs: t(12, 0), notes: '', createdAt: 3 },
+    ];
+    const overlaps = findEntryOverlaps(entries);
+    expect(overlaps.has('c')).toBe(false);
+    expect(overlaps.get('a')?.overlapSeconds).toBe(15 * 60);
+    expect(overlaps.get('a')?.snapEndToMs).toBe(t(10, 0));
+    expect(overlaps.get('b')?.snapStartToMs).toBe(t(10, 15));
+  });
+});
+
+describe('buildWeekMatrix', () => {
+  const projects: Project[] = [
+    {
+      id: 'p1',
+      name: 'Apollo',
+      color: '#111111',
+      pinned: true,
+      archived: false,
+      createdAt: 1,
+      taskCodes: [{ id: 'c1', code: 'ENG-1', label: 'API', pinned: true }],
+    },
+  ];
+
+  it('aggregates project and task code hours across Mon-Fri columns', () => {
+    const monStart = new Date(2026, 11, 7, 9, 0, 0, 0).getTime();
+    const monEnd = new Date(2026, 11, 7, 11, 0, 0, 0).getTime();
+    const wedStart = new Date(2026, 11, 9, 13, 0, 0, 0).getTime();
+    const wedEnd = new Date(2026, 11, 9, 14, 30, 0, 0).getTime();
+    const entries: TimeEntry[] = [
+      { id: '1', dateKey: '2026-12-07', projectId: 'p1', taskCodeId: 'c1', startTimeMs: monStart, endTimeMs: monEnd, notes: '', createdAt: 1 },
+      { id: '2', dateKey: '2026-12-09', projectId: 'p1', taskCodeId: 'c1', startTimeMs: wedStart, endTimeMs: wedEnd, notes: '', createdAt: 2 },
+    ];
+
+    const matrix = buildWeekMatrix({
+      entries,
+      projects,
+      anchorDateKey: '2026-12-09',
+      weekStartsOn: 1,
+      roundingMode: 'exact_sum_then_round',
+    });
+
+    expect(matrix.days).toHaveLength(5);
+    expect(matrix.projects[0].byDateKey['2026-12-07'].displayHours).toBe(2.0);
+    expect(matrix.projects[0].byDateKey['2026-12-09'].displayHours).toBe(1.5);
+    expect(matrix.projects[0].weekHours).toBe(3.5);
+    expect(matrix.grandTotalHours).toBe(3.5);
+  });
+});
+
+describe('getStaleTimerInfo', () => {
+  it('flags an entry from yesterday and suggests 5:00 PM on that date', () => {
+    const yesterdayStart = new Date(2026, 11, 12, 14, 15, 0, 0).getTime();
+    const todayMorning = new Date(2026, 11, 13, 9, 0, 0, 0).getTime();
+    const stale = getStaleTimerInfo('2026-12-12', yesterdayStart, todayMorning);
+    expect(stale).not.toBeNull();
+    expect(stale?.crossedMidnight).toBe(true);
+    const suggested = new Date(stale!.suggestedStopMs);
+    expect(suggested.getDate()).toBe(12);
+    expect(suggested.getHours()).toBe(17);
   });
 });

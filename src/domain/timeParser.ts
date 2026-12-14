@@ -237,3 +237,50 @@ export function parseTimeInput(
   const workdayPick = hours >= 7 && hours <= 11 ? amCandidate : pmCandidate;
   return { ok: true, epochMs: workdayPick };
 }
+
+export interface StaleTimerInfo {
+  crossedMidnight: boolean;
+  elapsedSeconds: number;
+  suggestedStopMs: number;
+}
+
+/**
+ * Checks if a running entry crossed into a new day or has been running >= 10 hours.
+ */
+export function getStaleTimerInfo(
+  dateKey: string,
+  startTimeMs: number,
+  nowMs: number = Date.now(),
+): StaleTimerInfo | null {
+  const todayKey = toDateKey(nowMs);
+  const crossedMidnight = dateKey < todayKey;
+  const elapsedSeconds = Math.max(0, Math.floor((nowMs - startTimeMs) / 1000));
+  const tooLong = elapsedSeconds >= 10 * 3600;
+
+  if (!crossedMidnight && !tooLong) return null;
+
+  const startDate = parseDateKey(dateKey);
+  const fivePm = new Date(startDate);
+  fivePm.setHours(17, 0, 0, 0);
+  const endOfDay = new Date(startDate);
+  endOfDay.setHours(23, 59, 0, 0);
+
+  let suggestedStopMs: number;
+  if (startTimeMs < fivePm.getTime()) {
+    suggestedStopMs = crossedMidnight
+      ? fivePm.getTime()
+      : Math.min(fivePm.getTime(), nowMs);
+  } else {
+    suggestedStopMs = Math.min(startTimeMs + 2 * 3600 * 1000, endOfDay.getTime());
+    if (!crossedMidnight) {
+      suggestedStopMs = Math.min(suggestedStopMs, nowMs);
+    }
+  }
+
+  return {
+    crossedMidnight,
+    elapsedSeconds,
+    suggestedStopMs: Math.max(startTimeMs, suggestedStopMs),
+  };
+}
+

@@ -46,8 +46,21 @@ function loadInitialHistory(): HistoryState {
   return { past: [], present: createDefaultData(), future: [] };
 }
 
+export const BACKUP_META_KEY = 'timeflow.backupMeta.v1';
+
+function loadLastBackupAt(): number | null {
+  try {
+    const raw = localStorage.getItem(BACKUP_META_KEY);
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 export function useTimeStore() {
   const [history, setHistory] = useState<HistoryState>(loadInitialHistory);
+  const [lastBackupAt, setLastBackupAt] = useState<number | null>(loadLastBackupAt);
 
   useEffect(() => {
     try {
@@ -82,11 +95,21 @@ export function useTimeStore() {
   );
 
   const stopEntry = useCallback(
-    (entryId?: string) => {
-      mutate((draft) => stopRunningEntry(draft, entryId, Date.now()));
+    (entryId?: string, customEndMs?: number) => {
+      mutate((draft) => stopRunningEntry(draft, entryId, customEndMs ?? Date.now()));
     },
     [mutate],
   );
+
+  const recordBackupNow = useCallback(() => {
+    const now = Date.now();
+    setLastBackupAt(now);
+    try {
+      localStorage.setItem(BACKUP_META_KEY, String(now));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const reopenEntry = useCallback(
     (entryId: string) => {
@@ -274,5 +297,7 @@ export function useTimeStore() {
     importData,
     loadSample,
     resetAll,
+    lastBackupAt,
+    recordBackupNow,
   };
 }

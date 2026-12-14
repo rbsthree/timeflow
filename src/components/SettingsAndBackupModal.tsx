@@ -9,9 +9,11 @@ import { buildConsolidatedCsv, buildRawLogCsv, downloadTextFile } from '../utils
 interface SettingsAndBackupModalProps {
   open: boolean;
   data: AppData;
+  lastBackupAt: number | null;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onImportData: (data: AppData) => void;
+  onRecordBackup: () => void;
   onLoadSample: () => void;
   onResetAll: () => void;
   onShowToast: (msg: string) => void;
@@ -20,9 +22,11 @@ interface SettingsAndBackupModalProps {
 export function SettingsAndBackupModal({
   open,
   data,
+  lastBackupAt,
   onClose,
   onUpdateSettings,
   onImportData,
+  onRecordBackup,
   onLoadSample,
   onResetAll,
   onShowToast,
@@ -175,9 +179,16 @@ export function SettingsAndBackupModal({
 
           {/* Export & Backup */}
           <div className="space-y-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-            <h3 className="font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
-              Backups &amp; Exports
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
+                Backups &amp; Exports
+              </h3>
+              <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                {lastBackupAt
+                  ? `Last backup: ${new Date(lastBackupAt).toLocaleDateString()}`
+                  : 'No JSON backup yet'}
+              </span>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -187,6 +198,7 @@ export function SettingsAndBackupModal({
                     JSON.stringify(data, null, 2),
                     'application/json',
                   );
+                  onRecordBackup();
                   onShowToast('JSON backup downloaded');
                 }}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"

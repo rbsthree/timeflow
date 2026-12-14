@@ -5,6 +5,7 @@ import {
   roundSecondsToTenths,
 } from '../domain/timeParser';
 import type { AppData, ConsolidationResult, TimeFormat } from '../domain/types';
+import type { WeekMatrixResult } from '../domain/weekMatrix';
 
 function csvEscape(value: string): string {
   if (/[",\n\r]/.test(value)) {
@@ -100,6 +101,38 @@ export function buildRawLogCsv(data: AppData, timeFormat: TimeFormat): string {
     );
   }
   return rows.join('\n');
+}
+
+export function buildWeekMatrixPlainText(matrix: WeekMatrixResult, periodLabel: string): string {
+  if (matrix.projects.length === 0) {
+    return `${periodLabel}: No logged time.`;
+  }
+  const dayHeaders = matrix.days.map((d) => `${d.shortDay} ${d.shortDate}`).join('\t');
+  const lines: string[] = [`Time Matrix — ${periodLabel}`, `Project / Code\t${dayHeaders}\tTotal`];
+  for (const proj of matrix.projects) {
+    const pCells = matrix.days
+      .map((d) => {
+        const hrs = proj.byDateKey[d.dateKey]?.displayHours ?? 0;
+        return hrs > 0 ? hrs.toFixed(1) : '0.0';
+      })
+      .join('\t');
+    lines.push(`${proj.projectName}\t${pCells}\t${proj.weekHours.toFixed(1)}`);
+    for (const tc of proj.taskCodes) {
+      const tCells = matrix.days
+        .map((d) => {
+          const hrs = tc.byDateKey[d.dateKey]?.displayHours ?? 0;
+          return hrs > 0 ? hrs.toFixed(1) : '0.0';
+        })
+        .join('\t');
+      const labelPart = tc.label ? ` — ${tc.label}` : '';
+      lines.push(`  ${tc.code}${labelPart}\t${tCells}\t${tc.weekHours.toFixed(1)}`);
+    }
+  }
+  const totalCells = matrix.days
+    .map((d) => (matrix.dayTotals[d.dateKey]?.displayHours ?? 0).toFixed(1))
+    .join('\t');
+  lines.push(`Total\t${totalCells}\t${matrix.grandTotalHours.toFixed(1)}`);
+  return lines.join('\n');
 }
 
 export function downloadTextFile(filename: string, content: string, mimeType: string): void {

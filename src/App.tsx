@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Clock,
   FolderKanban,
   GripHorizontal,
@@ -19,7 +20,14 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { QuickSwitchBar } from './components/QuickSwitchBar';
 import { SettingsAndBackupModal } from './components/SettingsAndBackupModal';
 import { TimeLogTable } from './components/TimeLogTable';
-import { formatLiveClock, formatTimeDisplay, toDateKey } from './domain/timeParser';
+import {
+  formatDurationExact,
+  formatLiveClock,
+  formatTimeDisplay,
+  getStaleTimerInfo,
+  parseTimeInput,
+  toDateKey,
+} from './domain/timeParser';
 import { useTimeStore } from './store/useTimeStore';
 
 export function App() {
@@ -45,6 +53,8 @@ export function App() {
     importData,
     loadSample,
     resetAll,
+    lastBackupAt,
+    recordBackupNow,
   } = useTimeStore();
 
   const [projectsOpen, setProjectsOpen] = useState(false);
@@ -54,6 +64,8 @@ export function App() {
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
   const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [dismissedStaleIds, setDismissedStaleIds] = useState<Set<string>>(new Set());
+  const [staleStopDraft, setStaleStopDraft] = useState<string>('');
 
   const quickInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -89,6 +101,23 @@ export function App() {
         : undefined,
     [runningEntry, runningProject],
   );
+
+  const staleTimerInfo = useMemo(() => {
+    if (!runningEntry || dismissedStaleIds.has(runningEntry.id)) return null;
+    return getStaleTimerInfo(runningEntry.dateKey, runningEntry.startTimeMs, nowMs);
+  }, [runningEntry, dismissedStaleIds, nowMs]);
+
+  useEffect(() => {
+    if (staleTimerInfo) {
+      setStaleStopDraft(formatTimeDisplay(staleTimerInfo.suggestedStopMs, data.settings.timeFormat));
+    }
+  }, [runningEntry?.id, staleTimerInfo?.suggestedStopMs, data.settings.timeFormat]);
+
+  const backupOverdue = useMemo(() => {
+    if (data.entries.length < 5) return false;
+    if (!lastBackupAt) return true;
+    return nowMs - lastBackupAt > 7 * 24 * 3600 * 1000;
+  }, [data.entries.length, lastBackupAt, nowMs]);
 
   const lastStoppedToday = useMemo(() => {
     if (runningEntry) return null;
@@ -389,11 +418,21 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
-                  title="Preferences & Backups"
+                  title={
+                    backupOverdue
+                      ? 'Preferences & Backups (JSON backup recommended)'
+                      : 'Preferences & Backups'
+                  }
                   aria-label="Preferences and Backups"
-                  className="rounded-lg border border-neutral-200 bg-white p-2 text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                  className="relative rounded-lg border border-neutral-200 bg-white p-2 text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                 >
                   <Settings className="h-4 w-4" />
+                  {backupOverdue && (
+                    <span
+                      aria-label="Backup recommended"
+                      className="absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-500"
+                    />
+                  )}
                 </button>
 
                 <button
@@ -424,6 +463,76 @@ export function App() {
               </div>
             </div>
           </header>
+
+          {/* Overnight / Long-Running Timer Guardrail */}
+          {runningEntry && staleTimerInfo && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-50 px-5 py-3 text-xs text-amber-950 shadow-xs dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100"
+            >
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Timer for <strong>{runningProject?.name ?? 'Project'}</strong> has been running
+                  since{' '}
+                  <strong>
+                    {runningEntry.dateKey}{' '}
+                    {formatTimeDisplay(runningEntry.startTimeMs, data.settings.timeFormat)}
+                  </strong>{' '}
+                  ({formatDurationExact(staleTimerInfo.elapsedSeconds)}).
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1.5">
+                  <span className="text-[11px] opacity-80">Stop on {runningEntry.dateKey} at:</span>
+                  <input
+                    type="text"
+                    aria-label="Stop time for forgotten timer"
+                    value={staleStopDraft}
+                    onChange={(e) => setStaleStopDraft(e.target.value)}
+                    className="tabular-nums w-20 rounded-md border border-amber-400/60 bg-white px-2 py-1 text-xs font-medium text-neutral-900 outline-none dark:border-amber-500/40 dark:bg-neutral-900 dark:text-neutral-100"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parsed = parseTimeInput(staleStopDraft, {
+                      dateKey: runningEntry.dateKey,
+                      role: 'end',
+                      referenceMs: runningEntry.startTimeMs,
+                    });
+                    if (!parsed.ok || parsed.epochMs < runningEntry.startTimeMs) {
+                      showToast('Enter a valid time after Start Time');
+                      return;
+                    }
+                    stopEntry(runningEntry.id, parsed.epochMs);
+                    showToast(
+                      `Stopped entry at ${formatTimeDisplay(parsed.epochMs, data.settings.timeFormat)}`,
+                    );
+                  }}
+                  className="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-amber-700"
+                >
+                  Apply Stop Time
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stopEntry(runningEntry.id)}
+                  className="rounded-md border border-amber-400/60 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-neutral-900 dark:text-amber-200"
+                >
+                  Stop Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDismissedStaleIds((prev) => new Set(prev).add(runningEntry.id))
+                  }
+                  className="rounded-md px-2 py-1 text-xs text-amber-800 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/40"
+                >
+                  Keep Running
+                </button>
+              </div>
+            </div>
+          )}
 
           <QuickSwitchBar
             projects={data.projects}
@@ -490,9 +599,11 @@ export function App() {
       <SettingsAndBackupModal
         open={settingsOpen}
         data={data}
+        lastBackupAt={lastBackupAt}
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
         onImportData={importData}
+        onRecordBackup={recordBackupNow}
         onLoadSample={loadSample}
         onResetAll={resetAll}
         onShowToast={showToast}

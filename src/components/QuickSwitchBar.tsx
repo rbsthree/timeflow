@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Plus, Search, Sparkles } from 'lucide-react';
 import type { Project, TimeEntry } from '../domain/types';
+import { SearchableCombobox, type ComboboxOption } from './SearchableCombobox';
 
 interface QuickSwitchBarProps {
   projects: Project[];
@@ -59,6 +60,26 @@ export function QuickSwitchBar({
   const currentProjectCodes = useMemo(
     () => (currentProject ? currentProject.taskCodes.filter((tc) => !tc.archived) : []),
     [currentProject],
+  );
+
+  const projectOptions: ComboboxOption[] = useMemo(
+    () =>
+      activeProjects.map((p) => ({
+        value: p.id,
+        label: p.name,
+        colorDot: p.color,
+      })),
+    [activeProjects],
+  );
+
+  const taskCodeOptions: ComboboxOption[] = useMemo(
+    () =>
+      currentProjectCodes.map((tc) => ({
+        value: tc.id,
+        label: tc.code,
+        sublabel: tc.label || undefined,
+      })),
+    [currentProjectCodes],
   );
 
   const quickOptions = useMemo(() => {
@@ -248,41 +269,35 @@ export function QuickSwitchBar({
 
           {/* Direct Project + Task Code Start Selector */}
           <div className="flex items-center gap-2">
-            <select
-              aria-label="Select project to start"
-              value={selectedProjectId}
-              onChange={(e) => {
-                const pid = e.target.value;
-                setSelectedProjectId(pid);
-                const proj = activeProjects.find((p) => p.id === pid);
-                const defTc =
-                  proj?.taskCodes.find((t) => !t.archived && t.pinned) ??
-                  proj?.taskCodes.find((t) => !t.archived);
-                setSelectedTaskCodeId(defTc?.id ?? '');
-              }}
-              className="max-w-[165px] rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-[13px] text-neutral-800 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-            >
-              {activeProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="w-[155px]">
+              <SearchableCombobox
+                ariaLabel="Select project to start"
+                value={selectedProjectId}
+                options={projectOptions}
+                searchPlaceholder="Filter projects…"
+                onChange={(pid) => {
+                  setSelectedProjectId(pid);
+                  const proj = activeProjects.find((p) => p.id === pid);
+                  const defTc =
+                    proj?.taskCodes.find((t) => !t.archived && t.pinned) ??
+                    proj?.taskCodes.find((t) => !t.archived);
+                  setSelectedTaskCodeId(defTc?.id ?? '');
+                }}
+                className="border-neutral-200 bg-white px-2.5 py-2 dark:border-neutral-700 dark:bg-neutral-800"
+              />
+            </div>
 
-            <select
-              aria-label="Select task code to start"
-              value={selectedTaskCodeId}
-              onChange={(e) => setSelectedTaskCodeId(e.target.value)}
-              className="max-w-[190px] rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-[13px] text-neutral-800 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-            >
-              <option value="">No task code</option>
-              {currentProjectCodes.map((tc) => (
-                <option key={tc.id} value={tc.id}>
-                  {tc.code}
-                  {tc.label ? ` — ${tc.label}` : ''}
-                </option>
-              ))}
-            </select>
+            <div className="w-[175px]">
+              <SearchableCombobox
+                ariaLabel="Select task code to start"
+                value={selectedTaskCodeId}
+                options={taskCodeOptions}
+                allowEmptyOption={{ value: '', label: 'No task code' }}
+                searchPlaceholder="Filter codes…"
+                onChange={setSelectedTaskCodeId}
+                className="border-neutral-200 bg-white px-2.5 py-2 dark:border-neutral-700 dark:bg-neutral-800"
+              />
+            </div>
 
             <button
               type="button"
