@@ -4,134 +4,125 @@ import { App } from '../App';
 import { toDateKey } from '../domain/timeParser';
 import { DEFAULT_SETTINGS, STORAGE_KEY } from '../store/timeStore';
 
-describe('TimeFlow Unified Workspace UI integration', () => {
+describe('TimeFlow Complete UX & Integration Tests', () => {
   beforeEach(() => {
     cleanup();
     localStorage.clear();
     document.documentElement.classList.remove('dark');
   });
 
-  it('loads sample day, opens Summary sidebar collapsed to total, expands projects, and switches to Week Grid', () => {
+  it('guides new users through onboarding and separates Normal vs Manage project modes', () => {
     render(<App />);
-    // Empty state has one primary CTA (Create First Project) + secondary sample trigger
-    expect(screen.getByRole('button', { name: /Create First Project/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /try sample day/i }));
 
-    // Log past, Resume Block, Start New Block, and Project dropdown should not exist
-    expect(screen.queryByText(/Log past/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Resume Block/i })).not.toBeInTheDocument();
-    expect(screen.queryByTitle(/Start a new block/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Project' })).not.toBeInTheDocument();
+    // Coherent onboarding state
+    expect(screen.getByText('Welcome to TimeFlow')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Create Your First Project/i }));
 
-    // Task Code combobox button should not contain a dropdown arrow svg
-    const taskCodeBtn = screen.getAllByRole('button', { name: 'Task code' })[0];
-    expect(taskCodeBtn.querySelector('svg')).toBeNull();
+    // Opens Manage mode + Create form in sidebar
+    expect(screen.getByText('Managing Projects')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Project name/i), {
+      target: { value: 'Client Work' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Create Project$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
 
-    // TimeFlow brand button should not have a yellow/amber warning badge
-    const brandBtn = screen.getByRole('button', { name: /TimeFlow/i });
-    expect(brandBtn.querySelector('.bg-amber-500')).toBeNull();
-
-    // Open Summary sidebar
-    fireEvent.click(screen.getByRole('button', { name: /Summary/i }));
-    expect(screen.getByText('Timesheet Summary')).toBeInTheDocument();
-
-    const totalCard = screen.getByRole('button', { name: /Total \(3 projects\)/i });
-    expect(totalCard).toHaveAttribute('aria-expanded', 'false');
-
-    fireEvent.click(totalCard);
-    expect(totalCard).toHaveAttribute('aria-expanded', 'true');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Week Grid' }));
-
-    expect(screen.getByText('Project / Code')).toBeInTheDocument();
-    expect(screen.getAllByText('Total').length).toBeGreaterThanOrEqual(2);
+    // Back in Normal mode: admin controls (delete/rename) are hidden
+    expect(screen.queryByText('Managing Projects')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Delete Client Work/i)).not.toBeInTheDocument();
   });
 
-  it('expands task codes instead of auto-starting when clicking a multi-code project in sidebar', () => {
+  it('preserves historical time entries safely when deleting a project in Manage mode', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /try sample day/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
 
-    // Apollo Portal has 2 task codes (ENG-104, ENG-118) -> clicking expands codes without starting
-    fireEvent.click(screen.getByTitle(/Choose a task code for Apollo Portal/i));
-    expect(screen.queryByRole('button', { name: /^Stop$/i })).not.toBeInTheDocument();
+    // Enter Manage mode and delete Apollo Portal (which has 2 logged entries)
+    fireEvent.click(screen.getByRole('button', { name: /^Manage$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Delete Apollo Portal$/i }));
+    expect(screen.getByText(/will be kept in history/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Delete/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
 
-    // Clicking ENG-104 starts the timer
-    fireEvent.click(screen.getByRole('button', { name: /^ENG-104/i }));
-    expect(screen.getAllByRole('button', { name: /^Stop$/i }).length).toBeGreaterThanOrEqual(1);
+    // Historical entries still display "Apollo Portal" in the Time Log
+    expect(screen.getAllByText('Apollo Portal').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('opens TimeFlow menu on top left for brightness, settings, and help', () => {
+  it('uses one authoritative Active Timer Bar and avoids duplicate blocks on double-click', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+
+    // Expand Apollo Portal (multiple task codes -> expands instead of auto-starting)
+    fireEvent.click(screen.getByTitle(/Expand Apollo Portal/i));
+    expect(screen.queryByRole('button', { name: /Stop Timer/i })).not.toBeInTheDocument();
+
+    // Start ENG-104
+    const engBtn = screen.getByRole('button', { name: /ENG-104/i });
+    fireEvent.click(engBtn);
+    // Authoritative Stop Timer button appears exactly once
+    expect(screen.getAllByRole('button', { name: /Stop Timer/i })).toHaveLength(1);
+    expect(screen.getByText('Running')).toBeInTheDocument();
+
+    // Clicking ENG-104 again while running should not create a duplicate running entry
+    fireEvent.click(engBtn);
+    expect(screen.getAllByText('Running')).toHaveLength(1);
+  });
+
+  it('renders dedicated Timesheet Summary destination with Daily Grid and Copy', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Timesheet Summary/i }));
+    expect(screen.getByRole('button', { name: /Copy Timesheet/i })).toBeInTheDocument();
+
+    // Switch to This Week -> Daily Grid
+    fireEvent.click(screen.getByRole('button', { name: 'This Week' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Daily Grid' }));
+    expect(screen.getByText('Project / Task Code')).toBeInTheDocument();
+    expect(screen.getByText('Daily Total')).toBeInTheDocument();
+  });
+
+  it('supports adding missed entries, deleting with inline Undo, and editing notes with hover bubble', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+
+    // Add Entry button is discoverable on day header
+    fireEvent.click(screen.getByRole('button', { name: /Add Entry/i }));
+    expect(screen.getByRole('status')).toHaveTextContent(/Added a 30m entry/i);
+
+    // Notes hover bubble
+    const noteInput = screen.getAllByLabelText('Entry notes')[1] as HTMLInputElement;
+    fireEvent.mouseEnter(noteInput.parentElement!);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(noteInput.value);
+    fireEvent.focus(noteInput);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    // Delete an entry and undo from toast
+    const deleteBtns = screen.getAllByRole('button', { name: /^Delete .* entry$/i });
+    const initialCount = deleteBtns.length;
+    fireEvent.click(deleteBtns[0]);
+    expect(screen.getAllByRole('button', { name: /^Delete .* entry$/i })).toHaveLength(
+      initialCount - 1,
+    );
+
+    const undoToastBtn = screen.getByRole('status').querySelector('button');
+    expect(undoToastBtn).not.toBeNull();
+    fireEvent.click(undoToastBtn!);
+    expect(screen.getAllByRole('button', { name: /^Delete .* entry$/i })).toHaveLength(
+      initialCount,
+    );
+  });
+
+  it('opens TimeFlow menu on top left for appearance, settings, and guide', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /TimeFlow/i }));
-
-    const themeBtn = screen.getByRole('menuitem', { name: /Dark mode/i });
-    fireEvent.click(themeBtn);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Dark mode/i }));
     expect(document.documentElement.classList.contains('dark')).toBe(true);
 
-    // Reopen menu and open Settings
     fireEvent.click(screen.getByRole('button', { name: /TimeFlow/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Settings & Backups/i }));
     expect(screen.getByText('Preferences & Backups')).toBeInTheDocument();
   });
 
-  it('shows a hover message bubble on Notes when hovered without focusing', () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /try sample day/i }));
-
-    const noteInput = screen.getAllByLabelText('Entry notes')[0] as HTMLInputElement;
-    const noteText = noteInput.value;
-    expect(noteText.length).toBeGreaterThan(0);
-
-    fireEvent.mouseEnter(noteInput.parentElement!);
-    expect(screen.getByRole('tooltip')).toHaveTextContent(noteText);
-
-    // Clicking/focusing into Notes hides the hover bubble
-    fireEvent.focus(noteInput);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-  });
-
-  it('does not show Resume Block after stopping an active timer', () => {
-    const todayKey = toDateKey();
-    const fiveMinAgo = Date.now() - 5 * 60 * 1000;
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        version: 1,
-        projects: [
-          {
-            id: 'p1',
-            name: 'Apollo Portal',
-            color: '#4f46e5',
-            pinned: true,
-            archived: false,
-            createdAt: 1,
-            taskCodes: [],
-          },
-        ],
-        entries: [
-          {
-            id: 'e_active',
-            dateKey: todayKey,
-            projectId: 'p1',
-            taskCodeId: null,
-            startTimeMs: fiveMinAgo,
-            endTimeMs: null,
-            notes: '',
-            createdAt: fiveMinAgo,
-          },
-        ],
-        settings: DEFAULT_SETTINGS,
-      }),
-    );
-
-    render(<App />);
-    const stopButtons = screen.getAllByRole('button', { name: /^Stop$/i });
-    fireEvent.click(stopButtons[0]);
-    expect(screen.queryByRole('button', { name: /Resume Block/i })).not.toBeInTheDocument();
-  });
-
-  it('shows overnight stale timer guardrail and stops at suggested time', () => {
+  it('shows overnight timer guardrail and stops cleanly at suggested time', () => {
     const now = new Date();
     const yesterday = new Date(now);
     yesterday.setDate(yesterday.getDate() - 1);
@@ -146,7 +137,7 @@ describe('TimeFlow Unified Workspace UI integration', () => {
           {
             id: 'p1',
             name: 'Apollo Portal',
-            color: '#4f46e5',
+            color: '#6474ad',
             pinned: true,
             archived: false,
             createdAt: 1,
@@ -175,7 +166,7 @@ describe('TimeFlow Unified Workspace UI integration', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('detects overlapping entries and resolves with 1-click Snap', () => {
+  it('detects overlapping entries and resolves with 1-click adjustment', () => {
     const todayKey = toDateKey();
     const t = (h: number, m: number) => {
       const d = new Date();
@@ -188,8 +179,8 @@ describe('TimeFlow Unified Workspace UI integration', () => {
       JSON.stringify({
         version: 1,
         projects: [
-          { id: 'p1', name: 'P1', color: '#111', pinned: true, archived: false, createdAt: 1, taskCodes: [] },
-          { id: 'p2', name: 'P2', color: '#222', pinned: true, archived: false, createdAt: 1, taskCodes: [] },
+          { id: 'p1', name: 'P1', color: '#6474ad', pinned: true, archived: false, createdAt: 1, taskCodes: [] },
+          { id: 'p2', name: 'P2', color: '#4e8a70', pinned: true, archived: false, createdAt: 1, taskCodes: [] },
         ],
         entries: [
           { id: 'e1', dateKey: todayKey, projectId: 'p1', taskCodeId: null, startTimeMs: t(9, 0), endTimeMs: t(10, 30), notes: '', createdAt: 1 },
@@ -201,31 +192,7 @@ describe('TimeFlow Unified Workspace UI integration', () => {
 
     render(<App />);
     expect(screen.getByText('Overlap detected')).toBeInTheDocument();
-    const snapBtn = screen.getByRole('button', { name: /Snap Start to/i });
-    fireEvent.click(snapBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Set Start to/i }));
     expect(screen.queryByText('Overlap detected')).not.toBeInTheDocument();
-  });
-
-  it('clears completed zero-minute entries in one click', () => {
-    const todayKey = toDateKey();
-    const now = Date.now();
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        version: 1,
-        projects: [
-          { id: 'p1', name: 'Apollo Portal', color: '#4f46e5', pinned: true, archived: false, createdAt: 1, taskCodes: [] },
-        ],
-        entries: [
-          { id: 'z1', dateKey: todayKey, projectId: 'p1', taskCodeId: null, startTimeMs: now - 10_000, endTimeMs: now - 10_000, notes: '', createdAt: 1 },
-        ],
-        settings: DEFAULT_SETTINGS,
-      }),
-    );
-
-    render(<App />);
-    const clearBtn = screen.getByRole('button', { name: /Clear 0m \(1\)/i });
-    fireEvent.click(clearBtn);
-    expect(screen.getByText('No time logged yet')).toBeInTheDocument();
   });
 });

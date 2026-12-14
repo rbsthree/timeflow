@@ -74,8 +74,8 @@ export function consolidateEntries(options: ConsolidateOptions): ConsolidationRe
 
   for (const entry of filtered) {
     const project = projectMap.get(entry.projectId);
-    const projectName = project?.name ?? 'Unknown Project';
-    const projectColor = project?.color ?? '#64748b';
+    const projectName = project?.name ?? entry.projectNameSnapshot ?? 'Archived Project';
+    const projectColor = project?.color ?? '#6474ad';
 
     let pBucket = grouped.get(entry.projectId);
     if (!pBucket) {
@@ -100,8 +100,8 @@ export function consolidateEntries(options: ConsolidateOptions): ConsolidationRe
     if (!tBucket) {
       tBucket = {
         taskCodeId: entry.taskCodeId,
-        code: taskCode?.code ?? 'No Task Code',
-        label: taskCode?.label ?? '',
+        code: taskCode?.code ?? entry.taskCodeSnapshot ?? 'No Task Code',
+        label: taskCode?.label ?? entry.taskLabelSnapshot ?? '',
         exactSeconds: 0,
         segmentRoundedHours: 0,
         entries: [],

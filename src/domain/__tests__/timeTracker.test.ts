@@ -213,6 +213,17 @@ describe('timeStore switching and undo/redo', () => {
     data = stopRunningEntry(data, data.entries[0].id, t1 + 9_000);
     expect(data.entries).toHaveLength(0);
   });
+
+  it('does not create duplicate running entries when switching to the already running task', () => {
+    let data = createDefaultData();
+    const r1 = createProject(data, { name: 'P1', taskCodes: [{ code: 'T1' }] });
+    data = r1.data;
+    const t1 = 1_700_000_000_000;
+    data = switchToProjectTask(data, r1.project.id, r1.project.taskCodes[0].id, t1);
+    data = switchToProjectTask(data, r1.project.id, r1.project.taskCodes[0].id, t1 + 120_000);
+    expect(data.entries).toHaveLength(1);
+    expect(data.entries[0].startTimeMs).toBe(t1);
+  });
 });
 
 describe('findEntryOverlaps', () => {

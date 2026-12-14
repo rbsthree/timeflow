@@ -26,6 +26,10 @@ export interface TimeEntry {
   dateKey: string;
   projectId: string;
   taskCodeId: string | null;
+  /** Preserved display names so deleting/modifying projects never corrupts past records */
+  projectNameSnapshot?: string;
+  taskCodeSnapshot?: string;
+  taskLabelSnapshot?: string;
   /** Exact epoch milliseconds */
   startTimeMs: number;
   /** Exact epoch milliseconds, or null if currently running */

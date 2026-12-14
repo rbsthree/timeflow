@@ -89,9 +89,9 @@ export function buildRawLogCsv(data: AppData, timeFormat: TimeFormat): string {
     rows.push(
       [
         entry.dateKey,
-        csvEscape(project?.name ?? 'Unknown Project'),
-        csvEscape(tc?.code ?? ''),
-        csvEscape(tc?.label ?? ''),
+        csvEscape(project?.name ?? entry.projectNameSnapshot ?? 'Archived Project'),
+        csvEscape(tc?.code ?? entry.taskCodeSnapshot ?? ''),
+        csvEscape(tc?.label ?? entry.taskLabelSnapshot ?? ''),
         csvEscape(formatTimeDisplay(entry.startTimeMs, timeFormat)),
         csvEscape(entry.endTimeMs ? formatTimeDisplay(entry.endTimeMs, timeFormat) : 'Running'),
         hrs,

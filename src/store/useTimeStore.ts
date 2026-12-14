@@ -136,7 +136,23 @@ export function useTimeStore() {
     (entryId: string, patch: Partial<TimeEntry>) => {
       mutate((draft) => ({
         ...draft,
-        entries: draft.entries.map((e) => (e.id === entryId ? { ...e, ...patch } : e)),
+        entries: draft.entries.map((e) => {
+          if (e.id !== entryId) return e;
+          const nextProjectId = patch.projectId ?? e.projectId;
+          const nextTaskCodeId =
+            patch.taskCodeId !== undefined ? patch.taskCodeId : e.taskCodeId;
+          const proj = draft.projects.find((p) => p.id === nextProjectId);
+          const tc = nextTaskCodeId
+            ? proj?.taskCodes.find((t) => t.id === nextTaskCodeId)
+            : undefined;
+          return {
+            ...e,
+            ...patch,
+            projectNameSnapshot: proj?.name ?? e.projectNameSnapshot,
+            taskCodeSnapshot: nextTaskCodeId ? (tc?.code ?? e.taskCodeSnapshot) : undefined,
+            taskLabelSnapshot: nextTaskCodeId ? (tc?.label ?? e.taskLabelSnapshot) : undefined,
+          };
+        }),
       }));
     },
     [mutate],
@@ -198,9 +214,60 @@ export function useTimeStore() {
 
   const deleteProject = useCallback(
     (projectId: string) => {
+      mutate((draft) => {
+        const target = draft.projects.find((p) => p.id === projectId);
+        return {
+          ...draft,
+          projects: draft.projects.filter((p) => p.id !== projectId),
+          entries: draft.entries.map((e) => {
+            if (e.projectId !== projectId) return e;
+            const tc = e.taskCodeId
+              ? target?.taskCodes.find((t) => t.id === e.taskCodeId)
+              : undefined;
+            return {
+              ...e,
+              projectNameSnapshot: target?.name ?? e.projectNameSnapshot ?? 'Deleted Project',
+              taskCodeSnapshot: tc?.code ?? e.taskCodeSnapshot,
+              taskLabelSnapshot: tc?.label ?? e.taskLabelSnapshot,
+            };
+          }),
+        };
+      });
+    },
+    [mutate],
+  );
+
+  const reorderProject = useCallback(
+    (projectId: string, direction: 'up' | 'down') => {
+      mutate((draft) => {
+        const idx = draft.projects.findIndex((p) => p.id === projectId);
+        if (idx === -1) return draft;
+        const nextIdx = direction === 'up' ? idx - 1 : idx + 1;
+        if (nextIdx < 0 || nextIdx >= draft.projects.length) return draft;
+        const copy = [...draft.projects];
+        const [item] = copy.splice(idx, 1);
+        copy.splice(nextIdx, 0, item);
+        return { ...draft, projects: copy };
+      });
+    },
+    [mutate],
+  );
+
+  const reorderTaskCode = useCallback(
+    (projectId: string, taskCodeId: string, direction: 'up' | 'down') => {
       mutate((draft) => ({
         ...draft,
-        projects: draft.projects.filter((p) => p.id !== projectId),
+        projects: draft.projects.map((p) => {
+          if (p.id !== projectId) return p;
+          const idx = p.taskCodes.findIndex((tc) => tc.id === taskCodeId);
+          if (idx === -1) return p;
+          const nextIdx = direction === 'up' ? idx - 1 : idx + 1;
+          if (nextIdx < 0 || nextIdx >= p.taskCodes.length) return p;
+          const copy = [...p.taskCodes];
+          const [item] = copy.splice(idx, 1);
+          copy.splice(nextIdx, 0, item);
+          return { ...p, taskCodes: copy };
+        }),
       }));
     },
     [mutate],
@@ -247,22 +314,30 @@ export function useTimeStore() {
 
   const deleteTaskCode = useCallback(
     (projectId: string, taskCodeId: string) => {
-      mutate((draft) => ({
-        ...draft,
-        projects: draft.projects.map((p) =>
-          p.id === projectId
-            ? {
-                ...p,
-                taskCodes: p.taskCodes.filter((tc) => tc.id !== taskCodeId),
-              }
-            : p,
-        ),
-        entries: draft.entries.map((e) =>
-          e.projectId === projectId && e.taskCodeId === taskCodeId
-            ? { ...e, taskCodeId: null }
-            : e,
-        ),
-      }));
+      mutate((draft) => {
+        const proj = draft.projects.find((p) => p.id === projectId);
+        const tc = proj?.taskCodes.find((t) => t.id === taskCodeId);
+        return {
+          ...draft,
+          projects: draft.projects.map((p) =>
+            p.id === projectId
+              ? {
+                  ...p,
+                  taskCodes: p.taskCodes.filter((t) => t.id !== taskCodeId),
+                }
+              : p,
+          ),
+          entries: draft.entries.map((e) =>
+            e.projectId === projectId && e.taskCodeId === taskCodeId
+              ? {
+                  ...e,
+                  taskCodeSnapshot: tc?.code ?? e.taskCodeSnapshot,
+                  taskLabelSnapshot: tc?.label ?? e.taskLabelSnapshot,
+                }
+              : e,
+          ),
+        };
+      });
     },
     [mutate],
   );
@@ -305,9 +380,11 @@ export function useTimeStore() {
     addProject,
     updateProject,
     deleteProject,
+    reorderProject,
     addTaskCode,
     updateTaskCode,
     deleteTaskCode,
+    reorderTaskCode,
     updateSettings,
     importData,
     loadSample,

@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
-  Square,
+  Plus,
   Trash2,
 } from 'lucide-react';
 import { consolidateEntries } from '../domain/consolidation';
 import { findEntryOverlaps } from '../domain/overlaps';
 import {
+  addDaysToDateKey,
   computeEntryExactSeconds,
   formatDurationExact,
   formatLiveClock,
@@ -15,11 +16,9 @@ import {
   parseDateKey,
   parseTimeInput,
   roundSecondsToTenths,
-  addDaysToDateKey,
   toDateKey,
 } from '../domain/timeParser';
 import type { AppSettings, Project, TimeEntry } from '../domain/types';
-import { getMutedProjectColor } from '../store/timeStore';
 import { SearchableCombobox, type ComboboxOption } from './SearchableCombobox';
 
 interface TimeLogTableProps {
@@ -27,12 +26,9 @@ interface TimeLogTableProps {
   projects: Project[];
   settings: AppSettings;
   nowMs: number;
-  highlightedProjectId: string | null;
-  highlightedEntryId: string | null;
   onUpdateEntry: (id: string, patch: Partial<TimeEntry>) => void;
   onDeleteEntry: (id: string) => void;
   onDeleteZeroMinuteEntries: (dateKey: string) => void;
-  onStopEntry: (id: string) => void;
   onReopenEntry: (id: string) => void;
   onInsertManualEntry: (options: {
     dateKey: string;
@@ -44,10 +40,10 @@ interface TimeLogTableProps {
   onAddTaskCodeInline: (projectId: string, code: string, label: string) => string;
   onCreateFirstProject: () => void;
   onLoadSample: () => void;
-  onShowToast: (msg: string) => void;
+  onShowToast: (msg: string, opts?: { undoable?: boolean }) => void;
 }
 
-type RowCellKey = 'taskCode' | 'start' | 'end' | 'notes';
+type RowCellKey = 'project' | 'taskCode' | 'start' | 'end' | 'notes';
 
 interface TimeCellInputProps {
   valueMs: number | null;
@@ -118,6 +114,7 @@ function TimeCellInput({
       value={editing ? draft : formatted}
       placeholder={placeholder}
       aria-label={role === 'start' ? 'Start time' : 'End time'}
+      title="Click to edit time (e.g. 9:30 AM or 930)"
       onFocus={(e) => {
         setEditing(true);
         setDraft(formatted);
@@ -140,7 +137,7 @@ function TimeCellInput({
           e.currentTarget.blur();
         }
       }}
-      className="tabular-nums mx-auto block w-full max-w-[100px] rounded-md border border-transparent bg-transparent px-1.5 py-1 text-center text-[14px] text-neutral-800 outline-none transition hover:bg-black/[0.03] focus:bg-white focus:ring-1 focus:ring-black/15 dark:text-neutral-200 dark:hover:bg-white/[0.04] dark:focus:bg-[#222227] dark:focus:ring-white/15"
+      className="tabular-nums mx-auto block w-full max-w-[100px] rounded-lg border border-transparent bg-transparent px-1.5 py-1.5 text-center text-[14px] text-neutral-800 outline-none transition hover:bg-black/[0.04] focus:bg-white focus:ring-1 focus:ring-black/20 dark:text-neutral-200 dark:hover:bg-white/[0.05] dark:focus:bg-[#232329] dark:focus:ring-white/20"
     />
   );
 }
@@ -192,7 +189,7 @@ function NoteCellInput({ value, inputRef, onChange }: NoteCellInputProps) {
             e.currentTarget.blur();
           }
         }}
-        className="w-full min-w-0 truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-[14px] text-neutral-600 placeholder-neutral-300 outline-none transition hover:bg-black/[0.03] focus:bg-white focus:ring-1 focus:ring-black/15 dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:bg-white/[0.04] dark:focus:bg-[#222227] dark:focus:ring-white/15"
+        className="w-full min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] text-neutral-700 placeholder-neutral-400 outline-none transition hover:bg-black/[0.04] focus:bg-white focus:ring-1 focus:ring-black/20 dark:text-neutral-300 dark:placeholder-neutral-600 dark:hover:bg-white/[0.05] dark:focus:bg-[#232329] dark:focus:ring-white/20"
       />
 
       {showBubble &&
@@ -231,19 +228,16 @@ function splitDayTitle(dateKey: string, todayKey: string): { primary: string; se
 }
 
 const LOG_GRID_COLS =
-  'md:grid-cols-[minmax(160px,1.1fr)_minmax(185px,1.35fr)_96px_96px_70px_minmax(170px,1.35fr)_36px]';
+  'md:grid-cols-[minmax(155px,1.15fr)_minmax(180px,1.35fr)_96px_96px_92px_minmax(170px,1.3fr)_40px]';
 
 export function TimeLogTable({
   entries,
   projects,
   settings,
   nowMs,
-  highlightedProjectId,
-  highlightedEntryId,
   onUpdateEntry,
   onDeleteEntry,
   onDeleteZeroMinuteEntries,
-  onStopEntry,
   onReopenEntry,
   onInsertManualEntry,
   onAddTaskCodeInline,
@@ -265,6 +259,7 @@ export function TimeLogTable({
   };
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const activeProjects = useMemo(() => projects.filter((p) => !p.archived), [projects]);
   const todayKey = toDateKey(nowMs);
   const overlapMap = useMemo(() => findEntryOverlaps(entries), [entries]);
 
@@ -302,55 +297,67 @@ export function TimeLogTable({
     });
   }, [entries, projects, settings.roundingMode, overlapMap]);
 
-  const handleInsertAbove = (entry: TimeEntry) => {
-    const startMs = entry.startTimeMs - 30 * 60 * 1000;
+  const handleAddEntryOnDate = (dateKey: string, referenceMs?: number) => {
+    const baseEndMs =
+      referenceMs ??
+      (dateKey === todayKey ? Date.now() : new Date(`${dateKey}T12:00:00`).getTime());
+    const startMs = baseEndMs - 30 * 60 * 1000;
+    const defaultProj = activeProjects[0];
+    const defaultTc = defaultProj?.taskCodes.find((t) => !t.archived) ?? null;
     onInsertManualEntry({
-      dateKey: entry.dateKey,
-      projectId: entry.projectId,
-      taskCodeId: entry.taskCodeId,
+      dateKey,
+      projectId: defaultProj?.id ?? '',
+      taskCodeId: defaultTc?.id ?? null,
       startTimeMs: startMs,
-      endTimeMs: entry.startTimeMs,
+      endTimeMs: baseEndMs,
     });
+    onShowToast('Added a 30m entry — adjust times as needed', { undoable: true });
   };
-
-  const hasActiveProjects = projects.some((p) => !p.archived);
 
   if (entries.length === 0) {
     return (
-      <div className="flex max-w-[640px] flex-col items-start justify-center py-20">
-        {!hasActiveProjects ? (
+      <div className="flex max-w-[600px] flex-col items-start justify-center py-16">
+        {activeProjects.length === 0 ? (
           <>
-            <h2 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-              Start tracking your work
+            <h2 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+              Welcome to TimeFlow
             </h2>
-            <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
-              Create your first project to track hours, organize task codes, and consolidate daily totals.
+            <p className="mt-2 text-[15px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+              Create your first project to begin tracking your workday. You can add task codes inside any project and review consolidated totals anytime.
             </p>
-            <div className="mt-5 flex items-center gap-4">
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={onCreateFirstProject}
-                className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+                className="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
               >
-                Create First Project
+                Create Your First Project
               </button>
               <button
                 type="button"
                 onClick={onLoadSample}
-                className="text-xs font-medium text-neutral-400 transition hover:text-neutral-700 dark:text-neutral-500 dark:hover:text-neutral-300"
+                className="rounded-lg px-3.5 py-2.5 text-sm font-medium text-neutral-600 transition hover:bg-black/[0.05] hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
               >
-                Try sample day
+                Explore Sample Data
               </button>
             </div>
           </>
         ) : (
           <>
             <h2 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-              No time logged yet
+              No time recorded yet
             </h2>
             <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
-              Pick a project from the sidebar to start your timer.
+              Click a project or task in the sidebar to start a live timer, or add a missed block manually.
             </p>
+            <button
+              type="button"
+              onClick={() => handleAddEntryOnDate(todayKey)}
+              className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-black/[0.05] px-3.5 py-2 text-sm font-medium text-neutral-800 transition hover:bg-black/[0.09] dark:bg-white/[0.07] dark:text-neutral-100 dark:hover:bg-white/[0.12]"
+            >
+              <Plus className="h-4 w-4" />
+              Add Time Entry
+            </button>
           </>
         )}
       </div>
@@ -375,7 +382,7 @@ export function TimeLogTable({
                   </span>
                 )}
                 {day.overlapCount > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-medium text-rose-700 dark:text-rose-300">
                     <AlertTriangle className="h-3 w-3" />
                     Overlap detected
                   </span>
@@ -386,7 +393,8 @@ export function TimeLogTable({
                     onClick={() => {
                       onDeleteZeroMinuteEntries(day.dateKey);
                       onShowToast(
-                        `Cleared ${day.zeroMinCount} zero-minute ${day.zeroMinCount === 1 ? 'entry' : 'entries'}`,
+                        `Removed ${day.zeroMinCount} zero-minute ${day.zeroMinCount === 1 ? 'entry' : 'entries'}`,
+                        { undoable: true },
                       );
                     }}
                     className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-xs font-medium text-neutral-600 transition hover:bg-black/[0.09] dark:bg-white/[0.07] dark:text-neutral-300 dark:hover:bg-white/[0.12]"
@@ -396,36 +404,57 @@ export function TimeLogTable({
                 )}
               </div>
 
-              <div className="tabular-nums flex items-baseline gap-3">
-                <span className="text-sm text-neutral-400 dark:text-neutral-500">
-                  {formatDurationExact(day.totalExactSeconds)}
-                </span>
-                <span className="text-lg font-semibold text-neutral-900 dark:text-white">
-                  {day.totalHours.toFixed(1)}{' '}
-                  <span className="text-xs font-normal text-neutral-400">hrs</span>
-                </span>
+              <div className="flex items-center gap-4">
+                {activeProjects.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const latest = day.entries[0];
+                      handleAddEntryOnDate(
+                        day.dateKey,
+                        latest ? (latest.endTimeMs ?? latest.startTimeMs) : undefined,
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-neutral-600 transition hover:bg-black/[0.05] hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Entry
+                  </button>
+                )}
+
+                <div className="tabular-nums flex items-baseline gap-2.5">
+                  <span className="text-sm text-neutral-500 dark:text-neutral-400">
+                    {formatDurationExact(day.totalExactSeconds)}
+                  </span>
+                  <span className="text-lg font-semibold text-neutral-900 dark:text-white">
+                    {day.totalHours.toFixed(1)}{' '}
+                    <span className="text-xs font-normal text-neutral-400">hrs</span>
+                  </span>
+                </div>
               </div>
             </div>
 
             <div className="overflow-x-auto">
               <div className="min-w-[820px]">
-                {/* Column Subheader (Start, End, Notes centered) */}
+                {/* Column Subheader */}
                 <div
-                  className={`hidden grid-cols-1 items-center gap-3 border-b border-black/[0.05] py-2.5 text-xs font-medium text-neutral-400 md:grid ${LOG_GRID_COLS} dark:border-white/[0.05] dark:text-neutral-500`}
+                  className={`hidden grid-cols-1 items-center gap-3 border-b border-black/[0.05] py-2.5 text-xs font-medium text-neutral-500 md:grid ${LOG_GRID_COLS} dark:border-white/[0.05] dark:text-neutral-400`}
                 >
                   <span>Project</span>
                   <span>Task Code</span>
                   <span className="text-center">Start</span>
                   <span className="text-center">End</span>
-                  <span className="text-right">Hours</span>
+                  <span className="text-right">Duration</span>
                   <span className="text-center">Notes</span>
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">Delete</span>
                 </div>
 
                 {/* Entries */}
                 <div className="divide-y divide-black/[0.045] dark:divide-white/[0.05]">
                   {day.entries.map((entry) => {
                     const project = projectMap.get(entry.projectId);
+                    const projectDisplayName =
+                      project?.name ?? entry.projectNameSnapshot ?? 'Archived Project';
                     const projectCodes = project
                       ? project.taskCodes.filter(
                           (tc) => !tc.archived || tc.id === entry.taskCodeId,
@@ -436,51 +465,74 @@ export function TimeLogTable({
                       ? Math.max(0, Math.floor((nowMs - entry.startTimeMs) / 1000))
                       : computeEntryExactSeconds(entry.startTimeMs, entry.endTimeMs);
                     const tenths = roundSecondsToTenths(exactSecs);
-                    const isHighlighted =
-                      highlightedEntryId === entry.id ||
-                      (highlightedProjectId !== null && highlightedProjectId === entry.projectId);
                     const overlap = overlapMap.get(entry.id);
+
+                    const rowProjectOptions: ComboboxOption[] = activeProjects.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                    }));
+                    if (!project && entry.projectId) {
+                      rowProjectOptions.unshift({
+                        value: entry.projectId,
+                        label: projectDisplayName,
+                      });
+                    }
 
                     const rowTaskCodeOptions: ComboboxOption[] = projectCodes.map((tc) => ({
                       value: tc.id,
                       label: tc.code,
                       sublabel: tc.label || undefined,
                     }));
+                    if (
+                      entry.taskCodeId &&
+                      !projectCodes.some((tc) => tc.id === entry.taskCodeId) &&
+                      entry.taskCodeSnapshot
+                    ) {
+                      rowTaskCodeOptions.unshift({
+                        value: entry.taskCodeId,
+                        label: entry.taskCodeSnapshot,
+                        sublabel: entry.taskLabelSnapshot || undefined,
+                      });
+                    }
 
                     return (
                       <div
                         key={entry.id}
-                        onKeyDown={(e) => {
-                          if (e.shiftKey && e.key === 'Enter') {
-                            e.preventDefault();
-                            handleInsertAbove(entry);
-                          }
-                        }}
                         className={`group relative -mx-2 rounded-lg px-2 py-3 transition ${
-                          isHighlighted
-                            ? 'bg-black/[0.045] dark:bg-white/[0.065]'
-                            : overlap
-                              ? 'bg-amber-500/[0.06]'
-                              : isRunning
-                                ? 'bg-emerald-500/[0.06] ring-1 ring-emerald-500/20'
-                                : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'
+                          overlap
+                            ? 'bg-rose-500/[0.05]'
+                            : isRunning
+                              ? 'bg-emerald-500/[0.06] ring-1 ring-emerald-500/20'
+                              : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'
                         }`}
                       >
                         <div className={`grid grid-cols-1 items-center gap-3 ${LOG_GRID_COLS}`}>
-                          {/* Project (static label with muted project color dot) */}
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              className={`h-2 w-2 shrink-0 rounded-full ${
-                                isRunning ? 'ring-2 ring-emerald-500/45 ring-offset-1 ring-offset-white dark:ring-offset-[#18181b]' : ''
-                              }`}
-                              style={{ backgroundColor: getMutedProjectColor(project?.color) }}
+                          {/* Editable Project (discoverable on hover/focus, clean text at rest) */}
+                          <div className="min-w-0">
+                            <SearchableCombobox
+                              buttonRef={setCellRef(entry.id, 'project')}
+                              ariaLabel="Project"
+                              value={entry.projectId}
+                              options={rowProjectOptions}
+                              placeholder={projectDisplayName}
+                              hideChevron
+                              searchPlaceholder="Change project…"
+                              onChange={(nextPid) => {
+                                if (nextPid === entry.projectId) return;
+                                const nextProj = projectMap.get(nextPid);
+                                const firstTc =
+                                  nextProj?.taskCodes.find((t) => !t.archived) ?? null;
+                                onUpdateEntry(entry.id, {
+                                  projectId: nextPid,
+                                  taskCodeId: firstTc?.id ?? null,
+                                });
+                              }}
+                              onSelectedAdvance={() => focusCell(entry.id, 'taskCode')}
+                              className="text-[14px] font-medium text-neutral-900 dark:text-neutral-100"
                             />
-                            <span className="truncate text-[14px] font-medium text-neutral-900 dark:text-neutral-100">
-                              {project?.name ?? 'Unknown Project'}
-                            </span>
                           </div>
 
-                          {/* Task Code (click directly to edit, no arrow) */}
+                          {/* Task Code (click to edit, no arrow) */}
                           <div className="min-w-0">
                             <SearchableCombobox
                               buttonRef={setCellRef(entry.id, 'taskCode')}
@@ -506,7 +558,7 @@ export function TimeLogTable({
                                   : undefined
                               }
                               onSelectedAdvance={() => focusCell(entry.id, 'start')}
-                              className="text-[14px] text-neutral-600 dark:text-neutral-300"
+                              className="text-[14px] text-neutral-700 dark:text-neutral-300"
                             />
                           </div>
 
@@ -532,22 +584,17 @@ export function TimeLogTable({
                                 }
                               }}
                               onAdvance={() => focusCell(entry.id, isRunning ? 'notes' : 'end')}
-                              onInvalid={onShowToast}
+                              onInvalid={(msg) => onShowToast(msg)}
                             />
                           </div>
 
-                          {/* End Time (centered) */}
+                          {/* End Time (centered; running shows calm status linked to primary Stop Timer bar) */}
                           <div className="flex min-w-0 justify-center">
                             {isRunning ? (
-                              <button
-                                type="button"
-                                onClick={() => onStopEntry(entry.id)}
-                                title="Stop timer now"
-                                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-500/25 dark:text-emerald-300"
-                              >
-                                <Square className="h-2.5 w-2.5 fill-current" />
-                                Stop
-                              </button>
+                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                                Running
+                              </span>
                             ) : (
                               <TimeCellInput
                                 inputRef={setCellRef(entry.id, 'end')}
@@ -562,28 +609,26 @@ export function TimeLogTable({
                                 }}
                                 onAdvance={() => focusCell(entry.id, 'notes')}
                                 onClearEnd={() => onReopenEntry(entry.id)}
-                                onInvalid={onShowToast}
+                                onInvalid={(msg) => onShowToast(msg)}
                               />
                             )}
                           </div>
 
-                          {/* Hours */}
-                          <div
-                            className="tabular-nums text-right text-[14px]"
-                            title={
-                              isRunning
-                                ? 'Currently running'
-                                : `Exact: ${formatDurationExact(exactSecs)} (${exactSecs}s)`
-                            }
-                          >
+                          {/* Duration: Clear Decimal Hours + Exact Time */}
+                          <div className="tabular-nums text-right">
                             {isRunning ? (
-                              <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                              <span className="text-[14px] font-medium text-emerald-700 dark:text-emerald-300">
                                 {formatLiveClock(exactSecs)}
                               </span>
                             ) : (
-                              <span className="font-semibold text-neutral-900 dark:text-neutral-100">
-                                {tenths.toFixed(1)}
-                              </span>
+                              <div>
+                                <span className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                                  {tenths.toFixed(1)}h
+                                </span>
+                                <span className="block text-[11px] text-neutral-400 dark:text-neutral-500">
+                                  {formatDurationExact(exactSecs)}
+                                </span>
+                              </div>
                             )}
                           </div>
 
@@ -594,36 +639,42 @@ export function TimeLogTable({
                             onChange={(next) => onUpdateEntry(entry.id, { notes: next })}
                           />
 
-                          {/* Row Action (Delete only, quiet until hover/focus) */}
-                          <div className="flex shrink-0 items-center justify-end text-neutral-400 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 dark:text-neutral-500">
+                          {/* Accessible Delete (visible subtly at rest, safe Undo in toast) */}
+                          <div className="flex shrink-0 items-center justify-end">
                             <button
                               type="button"
-                              onClick={() => onDeleteEntry(entry.id)}
+                              onClick={() => {
+                                onDeleteEntry(entry.id);
+                                onShowToast('Entry deleted', { undoable: true });
+                              }}
                               title="Delete entry"
-                              className="rounded-md p-1.5 hover:bg-rose-500/10 hover:text-rose-500"
+                              aria-label={`Delete ${projectDisplayName} entry`}
+                              className="rounded-md p-1.5 text-neutral-400 transition hover:bg-rose-500/10 hover:text-rose-600 focus:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
                         </div>
 
-                        {/* Overlap Warning + 1-Click Snap */}
+                        {/* Overlap Warning + 1-Click Fix */}
                         {overlap && (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-1 text-xs text-amber-700 dark:text-amber-300">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-2 text-xs text-rose-700 dark:text-rose-300">
                             <span className="inline-flex items-center gap-1 font-medium">
                               <AlertTriangle className="h-3.5 w-3.5" />
-                              Overlaps another block by {formatDurationExact(overlap.overlapSeconds)}
+                              Overlaps another entry by {formatDurationExact(overlap.overlapSeconds)}
                             </span>
                             {overlap.snapStartToMs !== null && (
                               <button
                                 type="button"
                                 onClick={() => {
                                   onUpdateEntry(entry.id, { startTimeMs: overlap.snapStartToMs! });
-                                  onShowToast('Snapped Start time to remove overlap');
+                                  onShowToast('Adjusted Start time to resolve overlap', {
+                                    undoable: true,
+                                  });
                                 }}
-                                className="rounded-md bg-amber-500/15 px-2 py-0.5 font-medium text-amber-800 transition hover:bg-amber-500/25 dark:text-amber-200"
+                                className="rounded-md bg-rose-500/15 px-2.5 py-0.5 font-medium text-rose-800 transition hover:bg-rose-500/25 dark:text-rose-200"
                               >
-                                Snap Start to{' '}
+                                Set Start to{' '}
                                 {formatTimeDisplay(overlap.snapStartToMs, settings.timeFormat)}
                               </button>
                             )}
@@ -632,11 +683,13 @@ export function TimeLogTable({
                                 type="button"
                                 onClick={() => {
                                   onUpdateEntry(entry.id, { endTimeMs: overlap.snapEndToMs! });
-                                  onShowToast('Snapped End time to remove overlap');
+                                  onShowToast('Adjusted End time to resolve overlap', {
+                                    undoable: true,
+                                  });
                                 }}
-                                className="rounded-md bg-amber-500/15 px-2 py-0.5 font-medium text-amber-800 transition hover:bg-amber-500/25 dark:text-amber-200"
+                                className="rounded-md bg-rose-500/15 px-2.5 py-0.5 font-medium text-rose-800 transition hover:bg-rose-500/25 dark:text-rose-200"
                               >
-                                Snap End to{' '}
+                                Set End to{' '}
                                 {formatTimeDisplay(overlap.snapEndToMs, settings.timeFormat)}
                               </button>
                             )}

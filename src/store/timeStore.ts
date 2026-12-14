@@ -111,6 +111,17 @@ export function switchToProjectTask(
   taskCodeId: string | null,
   nowMs: number = Date.now(),
 ): AppData {
+  // Prevent duplicate blocks if the exact same project + task code is already running
+  const alreadyRunning = data.entries.find(
+    (e) =>
+      e.endTimeMs === null &&
+      e.projectId === projectId &&
+      e.taskCodeId === taskCodeId,
+  );
+  if (alreadyRunning) {
+    return data;
+  }
+
   const todayKey = toDateKey(nowMs);
   const nextEntries: TimeEntry[] = [];
   for (const entry of data.entries) {
@@ -129,11 +140,17 @@ export function switchToProjectTask(
     }
   }
 
+  const proj = data.projects.find((p) => p.id === projectId);
+  const tc = taskCodeId ? proj?.taskCodes.find((t) => t.id === taskCodeId) : undefined;
+
   const newEntry: TimeEntry = {
     id: uid('ent'),
     dateKey: todayKey,
     projectId,
     taskCodeId,
+    projectNameSnapshot: proj?.name,
+    taskCodeSnapshot: tc?.code,
+    taskLabelSnapshot: tc?.label,
     startTimeMs: nowMs,
     endTimeMs: null,
     notes: '',
@@ -211,12 +228,17 @@ export function insertManualEntry(
     data.projects.find((p) => !p.archived && p.pinned)?.id ??
     data.projects.find((p) => !p.archived)?.id ??
     '';
+  const proj = data.projects.find((p) => p.id === fallbackProject);
+  const tc = options.taskCodeId ? proj?.taskCodes.find((t) => t.id === options.taskCodeId) : undefined;
 
   const newEntry: TimeEntry = {
     id: uid('ent'),
     dateKey: options.dateKey,
     projectId: fallbackProject,
     taskCodeId: options.taskCodeId ?? null,
+    projectNameSnapshot: proj?.name,
+    taskCodeSnapshot: tc?.code,
+    taskLabelSnapshot: tc?.label,
     startTimeMs: options.startTimeMs,
     endTimeMs: options.endTimeMs,
     notes: options.notes ?? '',

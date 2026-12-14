@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Clock,
-  Layers,
+  FileSpreadsheet,
+  ListTodo,
   PanelLeft,
   Redo2,
   Square,
@@ -22,8 +23,11 @@ import {
   parseTimeInput,
   toDateKey,
 } from './domain/timeParser';
-import { getMutedProjectColor } from './store/timeStore';
 import { useTimeStore } from './store/useTimeStore';
+
+const SIDEBAR_COLLAPSED_KEY = 'timeflow.sidebarCollapsed.v1';
+
+type WorkspaceTab = 'log' | 'summary';
 
 export function App() {
   const {
@@ -40,9 +44,13 @@ export function App() {
     deleteEntry,
     deleteZeroMinuteEntries,
     addProject,
+    updateProject,
     deleteProject,
+    reorderProject,
     addTaskCode,
+    updateTaskCode,
     deleteTaskCode,
+    reorderTaskCode,
     updateSettings,
     importData,
     loadSample,
@@ -51,20 +59,33 @@ export function App() {
     recordBackupNow,
   } = useTimeStore();
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [manageMode, setManageMode] = useState(false);
   const [addingProjectOpen, setAddingProjectOpen] = useState(false);
-  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('log');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-  const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
-  const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; undoable?: boolean } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [dismissedStaleIds, setDismissedStaleIds] = useState<Set<string>>(new Set());
   const [staleStopDraft, setStaleStopDraft] = useState<string>('');
 
   const sidebarSearchRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [sidebarCollapsed]);
 
   const runningEntry = useMemo(
     () => data.entries.find((e) => e.endTimeMs === null) ?? null,
@@ -117,10 +138,10 @@ export function App() {
     }
   }, [runningEntry?.id, staleTimerInfo?.suggestedStopMs, data.settings.timeFormat]);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((msg: string, opts?: { undoable?: boolean }) => {
+    setToast({ msg, undoable: opts?.undoable });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   }, []);
 
   // Theme class sync
@@ -143,6 +164,7 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSidebarCollapsed(false);
+        setManageMode(false);
         window.setTimeout(() => sidebarSearchRef.current?.focus(), 0);
         return;
       }
@@ -174,154 +196,217 @@ export function App() {
     ? Math.max(0, Math.floor((nowMs - runningEntry.startTimeMs) / 1000))
     : 0;
 
-  const handleStopWithShortCheck = (entryId: string) => {
+  const handleStopWithFeedback = (entryId: string) => {
     const target = data.entries.find((e) => e.id === entryId);
     stopEntry(entryId);
     if (target && Date.now() - target.startTimeMs < 15_000 && target.notes.trim() === '') {
-      showToast('Cancelled short timer (<15s) · Ctrl+Z to restore');
+      showToast('Cancelled short timer (under 15s)', { undoable: true });
+    } else {
+      showToast('Timer stopped', { undoable: true });
     }
   };
 
+  const handleSwitchTask = (projectId: string, taskCodeId: string | null) => {
+    if (
+      runningEntry &&
+      runningEntry.projectId === projectId &&
+      runningEntry.taskCodeId === taskCodeId
+    ) {
+      return;
+    }
+    switchTask(projectId, taskCodeId);
+    const proj = data.projects.find((p) => p.id === projectId);
+    const tc = taskCodeId ? proj?.taskCodes.find((t) => t.id === taskCodeId) : undefined;
+    showToast(`Started tracking ${proj?.name ?? 'project'}${tc ? ` (${tc.code})` : ''}`);
+  };
+
+  const hasProjects = data.projects.some((p) => !p.archived);
+
   return (
     <div className="flex h-screen overflow-hidden bg-white text-neutral-900 transition-colors dark:bg-[#18181b] dark:text-neutral-100">
-      {/* Unified Left Projects & Brand Sidebar */}
+      {/* Left Sidebar: Projects & Activity Selection / Manage Mode */}
       <ProjectsSidebar
         collapsed={sidebarCollapsed}
         onCollapse={() => setSidebarCollapsed(true)}
         projects={data.projects}
+        entries={data.entries}
         runningEntry={runningEntry}
         theme={data.settings.theme}
         searchInputRef={sidebarSearchRef}
+        manageMode={manageMode}
+        onSetManageMode={setManageMode}
         addingProjectOpen={addingProjectOpen}
         onSetAddingProjectOpen={setAddingProjectOpen}
-        onSwitchTask={switchTask}
-        onStopRunning={() => runningEntry && handleStopWithShortCheck(runningEntry.id)}
+        onSwitchTask={handleSwitchTask}
         onAddProject={addProject}
+        onUpdateProject={updateProject}
         onDeleteProject={deleteProject}
+        onReorderProject={reorderProject}
         onAddTaskCode={addTaskCode}
+        onUpdateTaskCode={updateTaskCode}
         onDeleteTaskCode={deleteTaskCode}
+        onReorderTaskCode={reorderTaskCode}
         onToggleTheme={() =>
           updateSettings({ theme: data.settings.theme === 'dark' ? 'light' : 'dark' })
         }
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
+        onShowToast={showToast}
       />
 
-      {/* Main Unified Workspace Canvas */}
+      {/* Main Workspace */}
       <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-[#18181b]">
-        {/* Integrated Top Workspace Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] px-8 lg:px-12 dark:border-white/[0.06]">
-          <div className="flex min-w-0 items-center gap-3">
+        {/* Primary Top Navigation Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-black/[0.06] px-8 lg:px-12 dark:border-white/[0.06]">
+          <div className="flex items-center gap-3">
             {sidebarCollapsed && (
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(false)}
                 title="Show projects sidebar"
                 aria-label="Show projects sidebar"
-                className="inline-flex items-center gap-2 rounded-lg bg-black/[0.04] px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]"
+                className="inline-flex items-center gap-2 rounded-lg bg-black/[0.045] px-3 py-1.5 text-xs font-medium text-neutral-800 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-neutral-200 dark:hover:bg-white/[0.12]"
               >
                 <PanelLeft className="h-4 w-4" />
-                <Clock className="h-3.5 w-3.5" />
                 <span>Projects</span>
               </button>
             )}
 
-            {runningEntry ? (
-              <div className="flex items-center gap-2.5 rounded-full bg-black/[0.04] px-3.5 py-1.5 text-sm ring-1 ring-black/[0.06] dark:bg-white/[0.05] dark:ring-white/[0.08]">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full ring-2 ring-emerald-500/45 ring-offset-1 ring-offset-white dark:ring-offset-[#18181b]"
-                  style={{ backgroundColor: getMutedProjectColor(runningProject?.color) }}
-                />
-                <span className="truncate font-medium text-neutral-900 dark:text-neutral-100">
-                  {runningProject?.name ?? 'Project'}
-                </span>
-                {runningTaskCode && (
-                  <span className="hidden truncate text-neutral-500 sm:inline dark:text-neutral-400">
-                    {runningTaskCode.code}
+            {/* Two-Destination Workspace Switcher */}
+            <nav aria-label="Workspace views" className="inline-flex rounded-lg bg-black/[0.045] p-1 dark:bg-white/[0.05]">
+              <button
+                type="button"
+                onClick={() => setActiveTab('log')}
+                aria-current={activeTab === 'log' ? 'page' : undefined}
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-xs font-medium transition ${
+                  activeTab === 'log'
+                    ? 'bg-white text-neutral-900 shadow-xs dark:bg-[#25252b] dark:text-white'
+                    : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
+                }`}
+              >
+                <ListTodo className="h-3.5 w-3.5" />
+                Time Log
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('summary')}
+                aria-current={activeTab === 'summary' ? 'page' : undefined}
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-xs font-medium transition ${
+                  activeTab === 'summary'
+                    ? 'bg-white text-neutral-900 shadow-xs dark:bg-[#25252b] dark:text-white'
+                    : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
+                }`}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Timesheet Summary
+                {todaySummary.totalDisplayHours > 0 && (
+                  <span className="tabular-nums text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                    {todaySummary.totalDisplayHours.toFixed(1)}h
                   </span>
                 )}
-                <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">
-                  {formatLiveClock(runningElapsedSecs)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleStopWithShortCheck(runningEntry.id)}
-                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-0.5 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
-                >
-                  <Square className="h-2.5 w-2.5 fill-current" />
-                  Stop
-                </button>
-              </div>
-            ) : (
-              <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
-                Time Log
-              </span>
-            )}
+              </button>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={undo}
               disabled={!canUndo}
               title="Undo (Ctrl+Z)"
-              className="rounded-lg p-2 text-neutral-500 transition hover:bg-black/[0.04] hover:text-neutral-900 disabled:opacity-25 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
+              aria-label="Undo"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-neutral-600 transition hover:bg-black/[0.045] hover:text-neutral-900 disabled:opacity-30 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
             >
-              <Undo2 className="h-4 w-4" />
+              <Undo2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Undo</span>
             </button>
             <button
               type="button"
               onClick={redo}
               disabled={!canRedo}
               title="Redo (Ctrl+Shift+Z)"
-              className="rounded-lg p-2 text-neutral-500 transition hover:bg-black/[0.04] hover:text-neutral-900 disabled:opacity-25 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
+              aria-label="Redo"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-neutral-600 transition hover:bg-black/[0.045] hover:text-neutral-900 disabled:opacity-30 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
             >
-              <Redo2 className="h-4 w-4" />
-            </button>
-
-            <div className="mx-1 h-4 w-px bg-black/[0.08] dark:bg-white/[0.08]" />
-
-            <button
-              type="button"
-              onClick={() => setSummaryOpen((o) => !o)}
-              aria-pressed={summaryOpen}
-              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                summaryOpen
-                  ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                  : 'bg-black/[0.045] text-neutral-800 hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]'
-              }`}
-            >
-              <Layers className="h-4 w-4" />
-              <span>Summary</span>
-              {todaySummary.totalDisplayHours > 0 && (
-                <span
-                  className={`tabular-nums rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                    summaryOpen
-                      ? 'bg-white/20 text-current dark:bg-black/15'
-                      : 'bg-white text-neutral-900 dark:bg-[#26262c] dark:text-white'
-                  }`}
-                >
-                  {todaySummary.totalDisplayHours.toFixed(1)}h
-                </span>
-              )}
+              <Redo2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Redo</span>
             </button>
           </div>
         </header>
 
-        {/* Full-Width Integrated Canvas */}
+        {/* Authoritative Active Timer Bar */}
+        {(runningEntry || hasProjects) && (
+          <div
+            aria-label="Active timer"
+            className={`shrink-0 border-b px-8 py-3 lg:px-12 ${
+              runningEntry
+                ? 'border-emerald-500/20 bg-emerald-500/[0.06] dark:border-emerald-500/15 dark:bg-emerald-500/[0.07]'
+                : 'border-black/[0.05] bg-black/[0.015] dark:border-white/[0.05] dark:bg-white/[0.015]'
+            }`}
+          >
+            {runningEntry ? (
+              <div className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                    Tracking
+                  </span>
+                  <div className="min-w-0">
+                    <span className="text-[15px] font-semibold text-neutral-900 dark:text-white">
+                      {runningProject?.name ?? runningEntry.projectNameSnapshot ?? 'Project'}
+                    </span>
+                    {(runningTaskCode || runningEntry.taskCodeSnapshot) && (
+                      <span className="ml-2 text-sm text-neutral-600 dark:text-neutral-300">
+                        {runningTaskCode?.code ?? runningEntry.taskCodeSnapshot}
+                        {(runningTaskCode?.label || runningEntry.taskLabelSnapshot) && (
+                          <span className="text-neutral-400 dark:text-neutral-500">
+                            {' '}
+                            — {runningTaskCode?.label ?? runningEntry.taskLabelSnapshot}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <span className="tabular-nums text-lg font-semibold text-emerald-800 dark:text-emerald-200">
+                    {formatLiveClock(runningElapsedSecs)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleStopWithFeedback(runningEntry.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+                  >
+                    <Square className="h-3 w-3 fill-current" />
+                    Stop Timer
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex w-full max-w-[960px] items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+                <Clock className="h-3.5 w-3.5" />
+                <span>No timer running — select a project or task in the sidebar to start.</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Main Workspace Content */}
         <main className="flex-1 overflow-y-auto px-8 py-8 lg:px-12">
           <div className="w-full space-y-6">
             {/* Overnight / Long-Running Timer Guardrail */}
             {runningEntry && staleTimerInfo && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-500/10 px-5 py-3 text-xs text-amber-950 ring-1 ring-amber-500/25 dark:text-amber-100"
+                className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-3 rounded-xl bg-rose-500/[0.08] px-5 py-3.5 text-xs text-rose-950 ring-1 ring-rose-500/25 dark:text-rose-100"
               >
                 <div className="flex items-center gap-2.5">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                   <span>
-                    Timer for <strong>{runningProject?.name ?? 'Project'}</strong> has been running
-                    since{' '}
+                    Timer for{' '}
+                    <strong>{runningProject?.name ?? runningEntry.projectNameSnapshot ?? 'Project'}</strong>{' '}
+                    has been running since{' '}
                     <strong>
                       {runningEntry.dateKey}{' '}
                       {formatTimeDisplay(runningEntry.startTimeMs, data.settings.timeFormat)}
@@ -339,7 +424,7 @@ export function App() {
                       aria-label="Stop time for forgotten timer"
                       value={staleStopDraft}
                       onChange={(e) => setStaleStopDraft(e.target.value)}
-                      className="tabular-nums w-20 rounded-md bg-white px-2 py-1 text-xs font-medium text-neutral-900 outline-none ring-1 ring-amber-500/40 dark:bg-[#1f1f24] dark:text-neutral-100"
+                      className="tabular-nums w-20 rounded-md bg-white px-2 py-1 text-xs font-medium text-neutral-900 outline-none ring-1 ring-rose-500/35 dark:bg-[#1f1f24] dark:text-neutral-100"
                     />
                   </label>
                   <button
@@ -351,22 +436,23 @@ export function App() {
                         referenceMs: runningEntry.startTimeMs,
                       });
                       if (!parsed.ok || parsed.epochMs < runningEntry.startTimeMs) {
-                        showToast('Enter a valid time after Start Time');
+                        showToast('Enter a valid time after the start time');
                         return;
                       }
                       stopEntry(runningEntry.id, parsed.epochMs);
                       showToast(
                         `Stopped entry at ${formatTimeDisplay(parsed.epochMs, data.settings.timeFormat)}`,
+                        { undoable: true },
                       );
                     }}
-                    className="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-amber-700"
+                    className="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-rose-700"
                   >
                     Apply Stop Time
                   </button>
                   <button
                     type="button"
                     onClick={() => stopEntry(runningEntry.id)}
-                    className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-amber-900 ring-1 ring-amber-500/30 transition hover:bg-amber-50 dark:bg-[#1f1f24] dark:text-amber-200"
+                    className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-rose-900 ring-1 ring-rose-500/30 transition hover:bg-rose-50 dark:bg-[#1f1f24] dark:text-rose-200"
                   >
                     Stop Now
                   </button>
@@ -375,7 +461,7 @@ export function App() {
                     onClick={() =>
                       setDismissedStaleIds((prev) => new Set(prev).add(runningEntry.id))
                     }
-                    className="rounded-md px-2 py-1 text-xs text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
+                    className="rounded-md px-2 py-1 text-xs text-rose-800 hover:bg-rose-500/15 dark:text-rose-300"
                   >
                     Keep Running
                   </button>
@@ -383,53 +469,49 @@ export function App() {
               </div>
             )}
 
-            <TimeLogTable
-              entries={data.entries}
-              projects={data.projects}
-              settings={data.settings}
-              nowMs={nowMs}
-              highlightedProjectId={highlightedProjectId}
-              highlightedEntryId={highlightedEntryId}
-              onUpdateEntry={updateEntry}
-              onDeleteEntry={deleteEntry}
-              onDeleteZeroMinuteEntries={(dk) => deleteZeroMinuteEntries(dk)}
-              onStopEntry={handleStopWithShortCheck}
-              onReopenEntry={(id) => {
-                reopenEntry(id);
-                showToast('Reopened entry timer');
-              }}
-              onInsertManualEntry={addManualEntry}
-              onAddTaskCodeInline={(projectId, code, label) => {
-                const tc = addTaskCode(projectId, { code, label });
-                return tc.id;
-              }}
-              onCreateFirstProject={() => {
-                setSidebarCollapsed(false);
-                setAddingProjectOpen(true);
-              }}
-              onLoadSample={() => {
-                loadSample();
-                showToast('Loaded sample day');
-              }}
-              onShowToast={showToast}
-            />
+            {activeTab === 'log' ? (
+              <TimeLogTable
+                entries={data.entries}
+                projects={data.projects}
+                settings={data.settings}
+                nowMs={nowMs}
+                onUpdateEntry={updateEntry}
+                onDeleteEntry={deleteEntry}
+                onDeleteZeroMinuteEntries={(dk) => deleteZeroMinuteEntries(dk)}
+                onReopenEntry={(id) => {
+                  reopenEntry(id);
+                  showToast('Reopened entry timer', { undoable: true });
+                }}
+                onInsertManualEntry={addManualEntry}
+                onAddTaskCodeInline={(projectId, code, label) => {
+                  const tc = addTaskCode(projectId, { code, label });
+                  return tc.id;
+                }}
+                onCreateFirstProject={() => {
+                  setSidebarCollapsed(false);
+                  setManageMode(true);
+                  setAddingProjectOpen(true);
+                }}
+                onLoadSample={() => {
+                  loadSample();
+                  showToast('Sample data loaded');
+                }}
+                onShowToast={showToast}
+              />
+            ) : (
+              <ConsolidatedSummary
+                entries={data.entries}
+                projects={data.projects}
+                settings={data.settings}
+                nowMs={nowMs}
+                onShowToast={showToast}
+              />
+            )}
           </div>
         </main>
       </div>
 
-      {/* Integrated Right Summary Sidebar */}
-      <ConsolidatedSummary
-        open={summaryOpen}
-        onClose={() => setSummaryOpen(false)}
-        entries={data.entries}
-        projects={data.projects}
-        settings={data.settings}
-        nowMs={nowMs}
-        onHighlightProject={setHighlightedProjectId}
-        onHighlightEntry={setHighlightedEntryId}
-      />
-
-      {/* Utility Dialogs (accessed from Top-Left TimeFlow menu) */}
+      {/* Utility Dialogs */}
       <SettingsAndBackupModal
         open={settingsOpen}
         data={data}
@@ -438,17 +520,38 @@ export function App() {
         onUpdateSettings={updateSettings}
         onImportData={importData}
         onRecordBackup={recordBackupNow}
-        onLoadSample={loadSample}
-        onResetAll={resetAll}
+        onLoadSample={() => {
+          loadSample();
+          showToast('Sample data loaded');
+        }}
+        onResetAll={() => {
+          resetAll();
+          showToast('Workspace cleared', { undoable: true });
+        }}
         onShowToast={showToast}
       />
 
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
 
-      {/* Toast */}
+      {/* Action Feedback Toast with Inline Undo */}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white shadow-xl dark:bg-neutral-100 dark:text-neutral-900">
-          {toast}
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white shadow-xl dark:bg-neutral-100 dark:text-neutral-900"
+        >
+          <span>{toast.msg}</span>
+          {toast.undoable && canUndo && (
+            <button
+              type="button"
+              onClick={() => {
+                undo();
+                setToast(null);
+              }}
+              className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold transition hover:bg-white/25 dark:bg-black/10 dark:hover:bg-black/20"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
     </div>
