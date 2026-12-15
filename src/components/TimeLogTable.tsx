@@ -23,6 +23,7 @@ import type { AppSettings, Project, TimeEntry } from '../domain/types';
 import { SearchableCombobox, type ComboboxOption } from './SearchableCombobox';
 
 interface TimeLogTableProps {
+  scope?: 'today' | 'previous';
   entries: TimeEntry[];
   projects: Project[];
   settings: AppSettings;
@@ -40,6 +41,7 @@ interface TimeLogTableProps {
   }) => void;
   onCreateFirstProject: () => void;
   onLoadSample: () => void;
+  onOpenPreviousEntries?: () => void;
   onShowToast: (msg: string, opts?: { undoable?: boolean }) => void;
 }
 
@@ -253,6 +255,7 @@ const LOG_GRID_COLS =
   'md:grid-cols-[minmax(120px,1.15fr)_minmax(130px,1.25fr)_88px_88px_72px_minmax(120px,1.25fr)_68px]';
 
 export function TimeLogTable({
+  scope = 'today',
   entries,
   projects,
   settings,
@@ -264,6 +267,7 @@ export function TimeLogTable({
   onInsertManualEntry,
   onCreateFirstProject,
   onLoadSample,
+  onOpenPreviousEntries,
   onShowToast,
 }: TimeLogTableProps) {
   const cellRefs = useRef<Map<string, HTMLElement>>(new Map());
@@ -283,11 +287,25 @@ export function TimeLogTable({
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const activeProjects = useMemo(() => projects.filter((p) => !p.archived), [projects]);
   const todayKey = toDateKey(nowMs);
-  const overlapMap = useMemo(() => findEntryOverlaps(entries), [entries]);
+  const yesterdayKey = useMemo(() => addDaysToDateKey(todayKey, -1), [todayKey]);
+
+  const scopedEntries = useMemo(
+    () =>
+      entries.filter((entry) =>
+        scope === 'previous' ? entry.dateKey < todayKey : entry.dateKey >= todayKey,
+      ),
+    [entries, scope, todayKey],
+  );
+  const hasPreviousEntries = useMemo(
+    () => entries.some((entry) => entry.dateKey < todayKey),
+    [entries, todayKey],
+  );
+
+  const overlapMap = useMemo(() => findEntryOverlaps(scopedEntries), [scopedEntries]);
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, TimeEntry[]>();
-    for (const entry of entries) {
+    for (const entry of scopedEntries) {
       const list = map.get(entry.dateKey) ?? [];
       list.push(entry);
       map.set(entry.dateKey, list);
@@ -317,7 +335,7 @@ export function TimeLogTable({
         zeroMinCount,
       };
     });
-  }, [entries, projects, settings.roundingMode, overlapMap]);
+  }, [scopedEntries, projects, settings.roundingMode, overlapMap]);
 
   /**
    * Clicking Add Entry starts at the current clock time with blank Project & Task Code
@@ -340,13 +358,37 @@ export function TimeLogTable({
       startTimeMs: startMs,
       endTimeMs: dateKey === todayKey ? null : startMs,
     });
-    onShowToast('Added new entry starting now', { undoable: true });
+    onShowToast(
+      dateKey === todayKey ? 'Added new entry starting now' : 'Added entry for previous day',
+      { undoable: true },
+    );
   };
 
-  if (entries.length === 0) {
+  if (scopedEntries.length === 0) {
+    if (scope === 'previous') {
+      return (
+        <div className="flex max-w-[600px] flex-col items-start justify-center py-16">
+          <h2 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+            No previous entries
+          </h2>
+          <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
+            Entries from yesterday and earlier days will appear here automatically.
+          </p>
+          <button
+            type="button"
+            onClick={() => handleAddEntryOnDate(yesterdayKey)}
+            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-black/[0.05] px-3.5 py-2 text-sm font-medium text-neutral-800 transition hover:bg-black/[0.09] dark:bg-white/[0.07] dark:text-neutral-100 dark:hover:bg-white/[0.12]"
+          >
+            <Plus className="h-4 w-4" />
+            Add Entry for Yesterday
+          </button>
+        </div>
+      );
+    }
+
     return (
       <div className="flex max-w-[600px] flex-col items-start justify-center py-16">
-        {activeProjects.length === 0 ? (
+        {activeProjects.length === 0 && entries.length === 0 ? (
           <>
             <h2 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
               Welcome to TimeFlow
@@ -374,19 +416,30 @@ export function TimeLogTable({
         ) : (
           <>
             <h2 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-              No time recorded yet
+              No time recorded today
             </h2>
             <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
               Click a project or task in the sidebar to start a live timer, or add a blank entry starting now.
             </p>
-            <button
-              type="button"
-              onClick={() => handleAddEntryOnDate(todayKey)}
-              className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-black/[0.05] px-3.5 py-2 text-sm font-medium text-neutral-800 transition hover:bg-black/[0.09] dark:bg-white/[0.07] dark:text-neutral-100 dark:hover:bg-white/[0.12]"
-            >
-              <Plus className="h-4 w-4" />
-              Add Entry
-            </button>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => handleAddEntryOnDate(todayKey)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-black/[0.05] px-3.5 py-2 text-sm font-medium text-neutral-800 transition hover:bg-black/[0.09] dark:bg-white/[0.07] dark:text-neutral-100 dark:hover:bg-white/[0.12]"
+              >
+                <Plus className="h-4 w-4" />
+                Add Entry
+              </button>
+              {hasPreviousEntries && onOpenPreviousEntries && (
+                <button
+                  type="button"
+                  onClick={onOpenPreviousEntries}
+                  className="rounded-lg px-3.5 py-2 text-sm font-medium text-neutral-600 transition hover:bg-black/[0.05] hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100"
+                >
+                  View Previous Entries
+                </button>
+              )}
+            </div>
           </>
         )}
       </div>

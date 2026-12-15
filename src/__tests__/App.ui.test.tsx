@@ -235,4 +235,39 @@ describe('TimeFlow Complete UX & Integration Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Set Start to/i }));
     expect(screen.queryByText('Overlap detected')).not.toBeInTheDocument();
   });
+
+  it('separates Today in Time Log from Yesterday/older days in Previous Entries', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+
+    // Top nav places Previous Entries to the right of Timesheet Summary
+    const navButtons = screen
+      .getByRole('navigation', { name: 'Workspace views' })
+      .querySelectorAll('button');
+    expect(Array.from(navButtons).map((b) => b.textContent)).toEqual([
+      'Time Log',
+      expect.stringContaining('Timesheet Summary'),
+      'Previous Entries',
+    ]);
+
+    // Time Log renders Today only, not Yesterday
+    expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Yesterday' })).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Initial API schema design')).not.toBeInTheDocument();
+
+    // Switching to Previous Entries displays Yesterday's entries separately
+    fireEvent.click(screen.getByRole('button', { name: 'Previous Entries' }));
+    expect(screen.getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue('Initial API schema design')).toBeInTheDocument();
+
+    // Delete all today's entries and verify Today shows clean empty state with View Previous Entries
+    fireEvent.click(screen.getByRole('button', { name: 'Time Log' }));
+    while (screen.queryAllByRole('button', { name: /^Delete .* entry$/i }).length > 0) {
+      fireEvent.click(screen.getAllByRole('button', { name: /^Delete .* entry$/i })[0]);
+    }
+    expect(screen.getByText('No time recorded today')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /View Previous Entries/i }));
+    expect(screen.getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument();
+  });
 });

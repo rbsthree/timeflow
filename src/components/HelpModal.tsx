@@ -51,7 +51,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
                 • <strong>Start or Switch:</strong> Click any project or task in the left sidebar. Any active timer stops automatically when you switch.
               </li>
               <li>
-                • <strong>Edit Past Entries:</strong> Click any project, task code, start time, end time, or note directly in the Time Log.
+                • <strong>Edit Entries:</strong> Click any project, task code, start time, end time, or note directly. Yesterday and older days live in <strong>Previous Entries</strong>.
               </li>
               <li>
                 • <strong>Manage Projects:</strong> Click <strong>Manage</strong> in the sidebar to rename, reorder, add task codes, or delete projects without losing past records.

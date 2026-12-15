@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Clock,
   FileSpreadsheet,
+  History,
   ListTodo,
   PanelLeft,
   Redo2,
@@ -27,7 +28,7 @@ import { useTimeStore } from './store/useTimeStore';
 
 const SIDEBAR_COLLAPSED_KEY = 'timeflow.sidebarCollapsed.v1';
 
-type WorkspaceTab = 'log' | 'summary';
+type WorkspaceTab = 'log' | 'summary' | 'previous';
 
 export function App() {
   const {
@@ -275,42 +276,38 @@ export function App() {
               </button>
             )}
 
-            {/* Two-Destination Workspace Switcher */}
+            {/* Workspace Switcher */}
             <nav
               aria-label="Workspace views"
               className="inline-flex rounded-lg bg-black/[0.045] p-1 dark:bg-white/[0.05]"
             >
-              <button
-                type="button"
-                onClick={() => setActiveTab('log')}
-                aria-current={activeTab === 'log' ? 'page' : undefined}
-                className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-xs font-medium transition ${
-                  activeTab === 'log'
-                    ? 'bg-white text-neutral-900 shadow-xs dark:bg-[#25252b] dark:text-white'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
-                }`}
-              >
-                <ListTodo className="h-3.5 w-3.5" />
-                Time Log
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('summary')}
-                aria-current={activeTab === 'summary' ? 'page' : undefined}
-                className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-xs font-medium transition ${
-                  activeTab === 'summary'
-                    ? 'bg-white text-neutral-900 shadow-xs dark:bg-[#25252b] dark:text-white'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
-                }`}
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                Timesheet Summary
-                {todaySummary.totalDisplayHours > 0 && (
-                  <span className="tabular-nums text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
-                    {todaySummary.totalDisplayHours.toFixed(1)}h
-                  </span>
-                )}
-              </button>
+              {(
+                [
+                  { id: 'log', label: 'Time Log', icon: ListTodo },
+                  { id: 'summary', label: 'Timesheet Summary', icon: FileSpreadsheet },
+                  { id: 'previous', label: 'Previous Entries', icon: History },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  aria-current={activeTab === id ? 'page' : undefined}
+                  className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-xs font-medium transition ${
+                    activeTab === id
+                      ? 'bg-white text-neutral-900 shadow-xs dark:bg-[#25252b] dark:text-white'
+                      : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                  {id === 'summary' && todaySummary.totalDisplayHours > 0 && (
+                    <span className="tabular-nums text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                      {todaySummary.totalDisplayHours.toFixed(1)}h
+                    </span>
+                  )}
+                </button>
+              ))}
             </nav>
           </div>
 
@@ -475,8 +472,17 @@ export function App() {
               </div>
             )}
 
-            {activeTab === 'log' ? (
+            {activeTab === 'summary' ? (
+              <ConsolidatedSummary
+                entries={data.entries}
+                projects={data.projects}
+                settings={data.settings}
+                nowMs={nowMs}
+                onShowToast={showToast}
+              />
+            ) : (
               <TimeLogTable
+                scope={activeTab === 'previous' ? 'previous' : 'today'}
                 entries={data.entries}
                 projects={data.projects}
                 settings={data.settings}
@@ -498,14 +504,7 @@ export function App() {
                   loadSample();
                   showToast('Sample data loaded');
                 }}
-                onShowToast={showToast}
-              />
-            ) : (
-              <ConsolidatedSummary
-                entries={data.entries}
-                projects={data.projects}
-                settings={data.settings}
-                nowMs={nowMs}
+                onOpenPreviousEntries={() => setActiveTab('previous')}
                 onShowToast={showToast}
               />
             )}

@@ -1,4 +1,4 @@
-import { toDateKey } from '../domain/timeParser';
+import { addDaysToDateKey, toDateKey } from '../domain/timeParser';
 import type { AppData, AppSettings, Project, TaskCode, TimeEntry } from '../domain/types';
 
 export const STORAGE_KEY = 'timeflow.app.v1';
@@ -300,12 +300,14 @@ export function createProject(
 
 export function createSampleWorkspace(nowMs: number = Date.now()): AppData {
   const d = new Date(nowMs);
-  const at = (h: number, m: number) => {
+  const at = (h: number, m: number, dayOffset = 0) => {
     const copy = new Date(d);
+    copy.setDate(copy.getDate() + dayOffset);
     copy.setHours(h, m, 0, 0);
     return copy.getTime();
   };
   const todayKey = toDateKey(nowMs);
+  const yesterdayKey = addDaysToDateKey(todayKey, -1);
 
   const p1: Project = {
     id: 'proj_alpha',
@@ -396,6 +398,26 @@ export function createSampleWorkspace(nowMs: number = Date.now()): AppData {
       endTimeMs: at(8, 30),
       notes: 'Morning standup',
       createdAt: nowMs - 5000,
+    },
+    {
+      id: 'ent_y2',
+      dateKey: yesterdayKey,
+      projectId: p2.id,
+      taskCodeId: 'tc_b2',
+      startTimeMs: at(14, 0, -1),
+      endTimeMs: at(15, 30, -1),
+      notes: 'Weekly operations sync',
+      createdAt: nowMs - 86400000,
+    },
+    {
+      id: 'ent_y1',
+      dateKey: yesterdayKey,
+      projectId: p1.id,
+      taskCodeId: 'tc_a1',
+      startTimeMs: at(9, 0, -1),
+      endTimeMs: at(11, 30, -1),
+      notes: 'Initial API schema design',
+      createdAt: nowMs - 86405000,
     },
   ];
 
