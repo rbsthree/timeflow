@@ -18,6 +18,7 @@ interface SearchableComboboxProps {
   searchPlaceholder?: string;
   allowEmptyOption?: { value: string; label: string };
   hideChevron?: boolean;
+  wrapSublabel?: boolean;
   onChange: (nextValue: string) => void;
   /** Called when user enters a temporary one-time text value not saved under Projects */
   onUseCustomValue?: (text: string) => void;
@@ -35,6 +36,7 @@ export function SearchableCombobox({
   searchPlaceholder = 'Search or type custom…',
   allowEmptyOption,
   hideChevron = false,
+  wrapSublabel = false,
   onChange,
   onUseCustomValue,
   onSelectedAdvance,
@@ -53,6 +55,15 @@ export function SearchableCombobox({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const onUseCustomValueRef = useRef(onUseCustomValue);
+  onUseCustomValueRef.current = onUseCustomValue;
 
   const trimmedQuery = query.trim();
 
@@ -93,7 +104,7 @@ export function SearchableCombobox({
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const menuWidth = Math.max(rect.width, 240);
+    const menuWidth = Math.max(rect.width, 300);
     const spaceBelow = window.innerHeight - rect.bottom;
     const top = spaceBelow < 250 && rect.top > 250 ? Math.max(8, rect.top - 248) : rect.bottom + 4;
     const left = Math.min(rect.left, Math.max(8, window.innerWidth - menuWidth - 12));
@@ -115,6 +126,16 @@ export function SearchableCombobox({
       const target = e.target as Node;
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) {
         return;
+      }
+      const typed = queryRef.current.trim();
+      if (typed.length > 0) {
+        const lower = typed.toLowerCase();
+        const exact = optionsRef.current.find((o) => o.label.toLowerCase() === lower);
+        if (exact) {
+          onChangeRef.current(exact.value);
+        } else if (onUseCustomValueRef.current) {
+          onUseCustomValueRef.current(typed);
+        }
       }
       setOpen(false);
     };
@@ -169,7 +190,7 @@ export function SearchableCombobox({
         className={`flex w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-transparent px-2 py-1 text-left outline-none transition hover:bg-black/[0.035] focus:bg-white focus:ring-1 focus:ring-black/15 dark:hover:bg-white/[0.045] dark:focus:bg-[#232329] dark:focus:ring-white/20 ${className}`}
       >
         <span
-          className={`flex min-w-0 items-center gap-2 truncate ${
+          className={`flex min-w-0 items-center gap-2 ${wrapSublabel ? '' : 'truncate'} ${
             isPlaceholder ? 'text-neutral-400 dark:text-neutral-500 font-normal' : ''
           }`}
         >
@@ -179,15 +200,24 @@ export function SearchableCombobox({
               style={{ backgroundColor: selectedOption.colorDot }}
             />
           )}
-          <span className="truncate">
-            {selectedOption && value !== ''
-              ? selectedOption.sublabel
-                ? `${selectedOption.label} — ${selectedOption.sublabel}`
-                : selectedOption.label
-              : displayValueOverride
-                ? displayValueOverride
-                : placeholder}
-          </span>
+          {wrapSublabel && selectedOption && value !== '' && selectedOption.sublabel ? (
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{selectedOption.label}</span>
+              <span className="block whitespace-normal break-words text-xs font-normal leading-snug text-neutral-500 dark:text-neutral-400">
+                {selectedOption.sublabel}
+              </span>
+            </span>
+          ) : (
+            <span className="truncate">
+              {selectedOption && value !== ''
+                ? selectedOption.sublabel
+                  ? `${selectedOption.label} — ${selectedOption.sublabel}`
+                  : selectedOption.label
+                : displayValueOverride
+                  ? displayValueOverride
+                  : placeholder}
+            </span>
+          )}
         </span>
         {!hideChevron && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-neutral-400" />}
       </button>
@@ -258,17 +288,19 @@ export function SearchableCombobox({
                             : 'text-neutral-700 dark:text-neutral-300'
                         }`}
                       >
-                        <span className="flex min-w-0 items-center gap-2 truncate">
-                          {opt.colorDot && (
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: opt.colorDot }}
-                            />
-                          )}
-                          <span className="truncate font-medium">{opt.label}</span>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="flex items-center gap-2 font-medium">
+                            {opt.colorDot && (
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: opt.colorDot }}
+                              />
+                            )}
+                            <span className="whitespace-normal break-words">{opt.label}</span>
+                          </span>
                           {opt.sublabel && (
-                            <span className="truncate font-normal text-neutral-400 dark:text-neutral-500">
-                              — {opt.sublabel}
+                            <span className="whitespace-normal break-words text-[11px] font-normal leading-snug text-neutral-400 dark:text-neutral-500">
+                              {opt.sublabel}
                             </span>
                           )}
                         </span>

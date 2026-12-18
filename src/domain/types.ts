@@ -2,10 +2,17 @@ export type RoundingMode = 'exact_sum_then_round' | 'segment_round_then_sum';
 export type TimeFormat = '12h' | '24h';
 export type ThemeMode = 'light' | 'dark';
 
+export interface ProjectGenre {
+  id: string;
+  name: string;
+  archived?: boolean;
+}
+
 export interface TaskCode {
   id: string;
   code: string;
   label: string;
+  genreId?: string | null;
   pinned?: boolean;
   archived?: boolean;
 }
@@ -17,6 +24,7 @@ export interface Project {
   pinned: boolean;
   archived: boolean;
   createdAt: number;
+  genres?: ProjectGenre[];
   taskCodes: TaskCode[];
 }
 

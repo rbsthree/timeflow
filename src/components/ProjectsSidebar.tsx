@@ -5,6 +5,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Folder,
+  FolderOpen,
   HelpCircle,
   Moon,
   PanelLeftClose,
@@ -15,10 +17,11 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
-import type { Project, TaskCode, ThemeMode, TimeEntry } from '../domain/types';
+import type { Project, ProjectGenre, TaskCode, ThemeMode, TimeEntry } from '../domain/types';
 import { TimeFlowLogo } from './TimeFlowLogo';
 
 const EXPANDED_STORAGE_KEY = 'timeflow.expandedProjects.v1';
+const EXPANDED_GENRES_KEY = 'timeflow.expandedGenres.v1';
 const SIDEBAR_WIDTH_KEY = 'timeflow.sidebarWidth.v1';
 
 interface ProjectsSidebarProps {
@@ -42,7 +45,18 @@ interface ProjectsSidebarProps {
   onUpdateProject: (projectId: string, patch: Partial<Omit<Project, 'id'>>) => void;
   onDeleteProject: (projectId: string) => void;
   onReorderProject: (projectId: string, direction: 'up' | 'down') => void;
-  onAddTaskCode: (projectId: string, input: { code: string; label?: string }) => void;
+  onAddGenre: (projectId: string, input: { name: string }) => void;
+  onUpdateGenre: (
+    projectId: string,
+    genreId: string,
+    patch: Partial<Omit<ProjectGenre, 'id'>>,
+  ) => void;
+  onDeleteGenre: (projectId: string, genreId: string) => void;
+  onReorderGenre: (projectId: string, genreId: string, direction: 'up' | 'down') => void;
+  onAddTaskCode: (
+    projectId: string,
+    input: { code: string; label?: string; genreId?: string | null },
+  ) => void;
   onUpdateTaskCode: (
     projectId: string,
     taskCodeId: string,
@@ -73,6 +87,10 @@ export function ProjectsSidebar({
   onUpdateProject,
   onDeleteProject,
   onReorderProject,
+  onAddGenre,
+  onUpdateGenre,
+  onDeleteGenre,
+  onReorderGenre,
   onAddTaskCode,
   onUpdateTaskCode,
   onDeleteTaskCode,
@@ -99,6 +117,19 @@ export function ProjectsSidebar({
     return new Set();
   });
 
+  const [expandedGenreIds, setExpandedGenreIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(EXPANDED_GENRES_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw) as string[];
+        if (Array.isArray(arr)) return new Set(arr);
+      }
+    } catch {
+      // Ignore corrupt state
+    }
+    return new Set();
+  });
+
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
       const raw = localStorage.getItem(SIDEBAR_WIDTH_KEY);
@@ -114,7 +145,13 @@ export function ProjectsSidebar({
   const [newProjCode, setNewProjCode] = useState('');
   const [newProjCodeLabel, setNewProjCodeLabel] = useState('');
 
-  const [addingCodeForId, setAddingCodeForId] = useState<string | null>(null);
+  const [addingGenreForProjectId, setAddingGenreForProjectId] = useState<string | null>(null);
+  const [newGenreName, setNewGenreName] = useState('');
+
+  const [addingCodeTarget, setAddingCodeTarget] = useState<{
+    projectId: string;
+    genreId: string | null;
+  } | null>(null);
   const [newCodeText, setNewCodeText] = useState('');
   const [newCodeLabel, setNewCodeLabel] = useState('');
 
@@ -127,6 +164,14 @@ export function ProjectsSidebar({
       // Ignore storage quota
     }
   }, [expandedIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXPANDED_GENRES_KEY, JSON.stringify([...expandedGenreIds]));
+    } catch {
+      // Ignore storage quota
+    }
+  }, [expandedGenreIds]);
 
   useEffect(() => {
     try {
@@ -161,6 +206,9 @@ export function ProjectsSidebar({
     if (!q) return activeProjects;
     return activeProjects.filter((p) => {
       if (p.name.toLowerCase().includes(q)) return true;
+      if ((p.genres ?? []).some((g) => !g.archived && g.name.toLowerCase().includes(q))) {
+        return true;
+      }
       return p.taskCodes.some(
         (tc) =>
           !tc.archived &&
@@ -184,6 +232,15 @@ export function ProjectsSidebar({
       const next = new Set(prev);
       if (next.has(projectId)) next.delete(projectId);
       else next.add(projectId);
+      return next;
+    });
+  };
+
+  const toggleExpandGenre = (genreId: string) => {
+    setExpandedGenreIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(genreId)) next.delete(genreId);
+      else next.add(genreId);
       return next;
     });
   };
@@ -224,12 +281,19 @@ export function ProjectsSidebar({
     onShowToast(`Added project "${trimmedName}"`);
   };
 
-  const handleCreateCode = (projectId: string) => {
+  const handleCreateCode = (projectId: string, genreId: string | null) => {
     if (!newCodeText.trim()) return;
-    onAddTaskCode(projectId, { code: newCodeText, label: newCodeLabel });
+    onAddTaskCode(projectId, { code: newCodeText, label: newCodeLabel, genreId });
     setNewCodeText('');
     setNewCodeLabel('');
-    setAddingCodeForId(null);
+    setAddingCodeTarget(null);
+  };
+
+  const handleCreateGenre = (projectId: string) => {
+    if (!newGenreName.trim()) return;
+    onAddGenre(projectId, { name: newGenreName });
+    setNewGenreName('');
+    setAddingGenreForProjectId(null);
   };
 
   return (
@@ -339,7 +403,8 @@ export function ProjectsSidebar({
                 onClick={() => {
                   onSetManageMode(false);
                   onSetAddingProjectOpen(false);
-                  setAddingCodeForId(null);
+                  setAddingCodeTarget(null);
+                  setAddingGenreForProjectId(null);
                   setConfirmDeleteProjectId(null);
                 }}
                 className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
@@ -442,16 +507,149 @@ export function ProjectsSidebar({
             Create your first project to see your activities here.
           </div>
         ) : manageMode ? (
-          /* MANAGE MODE: Full project & task-code editing, reordering, and safe delete */
+          /* MANAGE MODE: Full project, genre, & task-code editing, reordering, and safe delete */
           filteredProjects.map((project, pIdx) => {
+            const activeGenres = (project.genres ?? []).filter((g) => !g.archived);
+            const activeGenreIds = new Set(activeGenres.map((g) => g.id));
             const activeCodes = project.taskCodes.filter((tc) => !tc.archived);
+            const ungroupedCodes = activeCodes.filter(
+              (tc) => !tc.genreId || !activeGenreIds.has(tc.genreId),
+            );
             const entryCount = entryCountByProject.get(project.id) ?? 0;
             const confirmingDelete = confirmDeleteProjectId === project.id;
+
+            const renderAddCodeInline = (genreId: string | null) => {
+              const isAddingHere =
+                addingCodeTarget?.projectId === project.id &&
+                addingCodeTarget?.genreId === genreId;
+              if (!isAddingHere) return null;
+              return (
+                <div className="space-y-1.5 rounded-lg bg-black/[0.03] p-2 dark:bg-white/[0.035]">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newCodeText}
+                    onChange={(e) => setNewCodeText(e.target.value)}
+                    placeholder="Code (e.g., ENG-120)"
+                    className="w-full rounded bg-white px-2 py-1 text-xs text-neutral-900 outline-none ring-1 ring-black/10 dark:bg-[#232329] dark:text-neutral-100 dark:ring-white/10"
+                  />
+                  <input
+                    type="text"
+                    value={newCodeLabel}
+                    onChange={(e) => setNewCodeLabel(e.target.value)}
+                    placeholder="Description (optional)"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleCreateCode(project.id, genreId);
+                      } else if (e.key === 'Escape') {
+                        setAddingCodeTarget(null);
+                      }
+                    }}
+                    className="w-full rounded bg-white px-2 py-1 text-xs text-neutral-900 outline-none ring-1 ring-black/10 dark:bg-[#232329] dark:text-neutral-100 dark:ring-white/10"
+                  />
+                  <div className="flex justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setAddingCodeTarget(null)}
+                      className="rounded px-2 py-0.5 text-[11px] text-neutral-500"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!newCodeText.trim()}
+                      onClick={() => handleCreateCode(project.id, genreId)}
+                      className="rounded bg-neutral-900 px-2.5 py-0.5 text-[11px] font-medium text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
+                    >
+                      Add Code
+                    </button>
+                  </div>
+                </div>
+              );
+            };
+
+            const renderManageCodeRow = (tc: TaskCode) => {
+              const tcIdx = project.taskCodes.findIndex((t) => t.id === tc.id);
+              return (
+                <div
+                  key={tc.id}
+                  className="space-y-1 rounded-lg bg-black/[0.025] p-2 text-xs dark:bg-white/[0.03]"
+                >
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={tc.code}
+                      aria-label={`Task code ${tc.code}`}
+                      onChange={(e) =>
+                        onUpdateTaskCode(project.id, tc.id, { code: e.target.value })
+                      }
+                      className="min-w-0 flex-1 rounded bg-white px-2 py-1 font-medium text-neutral-800 outline-none ring-1 ring-black/[0.07] focus:ring-black/25 dark:bg-[#232329] dark:text-neutral-200 dark:ring-white/[0.08] dark:focus:ring-white/25"
+                    />
+                    <button
+                      type="button"
+                      disabled={tcIdx <= 0}
+                      onClick={() => onReorderTaskCode(project.id, tc.id, 'up')}
+                      title="Move code up"
+                      className="rounded p-1 text-neutral-400 hover:text-neutral-800 disabled:opacity-25 dark:hover:text-white"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={tcIdx === -1 || tcIdx === project.taskCodes.length - 1}
+                      onClick={() => onReorderTaskCode(project.id, tc.id, 'down')}
+                      title="Move code down"
+                      className="rounded p-1 text-neutral-400 hover:text-neutral-800 disabled:opacity-25 dark:hover:text-white"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTaskCode(project.id, tc.id)}
+                      title={`Delete task code ${tc.code}`}
+                      className="rounded p-1 text-neutral-400 hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={tc.label}
+                    placeholder="Description (optional)"
+                    aria-label={`Task label for ${tc.code}`}
+                    onChange={(e) =>
+                      onUpdateTaskCode(project.id, tc.id, { label: e.target.value })
+                    }
+                    className="w-full rounded bg-white px-2 py-1 text-neutral-600 outline-none ring-1 ring-black/[0.07] focus:ring-black/25 dark:bg-[#232329] dark:text-neutral-300 dark:ring-white/[0.08] dark:focus:ring-white/25"
+                  />
+                  {activeGenres.length > 0 && (
+                    <select
+                      aria-label={`Genre for ${tc.code}`}
+                      value={tc.genreId && activeGenreIds.has(tc.genreId) ? tc.genreId : ''}
+                      onChange={(e) =>
+                        onUpdateTaskCode(project.id, tc.id, {
+                          genreId: e.target.value || null,
+                        })
+                      }
+                      className="w-full rounded bg-white px-2 py-1 text-[11px] text-neutral-500 outline-none ring-1 ring-black/[0.07] dark:bg-[#232329] dark:text-neutral-400 dark:ring-white/[0.08]"
+                    >
+                      <option value="">No genre (direct under project)</option>
+                      {activeGenres.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          Genre: {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            };
 
             return (
               <div
                 key={project.id}
-                className="space-y-2 rounded-xl bg-white p-3 ring-1 ring-black/[0.07] dark:bg-[#1a1a1f] dark:ring-white/[0.08]"
+                className="space-y-2.5 rounded-xl bg-white p-3 ring-1 ring-black/[0.07] dark:bg-[#1a1a1f] dark:ring-white/[0.08]"
               >
                 <div className="flex items-center gap-1.5">
                   <input
@@ -528,108 +726,134 @@ export function ProjectsSidebar({
                   </div>
                 )}
 
-                {/* Task Codes Editor */}
-                <div className="space-y-1.5 pt-1">
-                  {activeCodes.map((tc, tcIdx) => (
-                    <div key={tc.id} className="flex items-center gap-1 text-xs">
-                      <input
-                        type="text"
-                        value={tc.code}
-                        aria-label={`Task code ${tc.code}`}
-                        onChange={(e) =>
-                          onUpdateTaskCode(project.id, tc.id, { code: e.target.value })
-                        }
-                        className="w-24 rounded bg-black/[0.03] px-2 py-1 font-medium text-neutral-800 outline-none focus:ring-1 focus:ring-black/20 dark:bg-white/[0.04] dark:text-neutral-200 dark:focus:ring-white/20"
-                      />
-                      <input
-                        type="text"
-                        value={tc.label}
-                        placeholder="Label"
-                        aria-label={`Task label for ${tc.code}`}
-                        onChange={(e) =>
-                          onUpdateTaskCode(project.id, tc.id, { label: e.target.value })
-                        }
-                        className="min-w-0 flex-1 rounded bg-black/[0.03] px-2 py-1 text-neutral-600 outline-none focus:ring-1 focus:ring-black/20 dark:bg-white/[0.04] dark:text-neutral-300 dark:focus:ring-white/20"
-                      />
-                      <button
-                        type="button"
-                        disabled={tcIdx === 0}
-                        onClick={() => onReorderTaskCode(project.id, tc.id, 'up')}
-                        title="Move code up"
-                        className="rounded p-1 text-neutral-400 hover:text-neutral-800 disabled:opacity-25 dark:hover:text-white"
+                {/* Genres & Nested Task Codes Editor */}
+                <div className="space-y-2 pt-0.5">
+                  {activeGenres.map((genre, gIdx) => {
+                    const genreCodes = activeCodes.filter((tc) => tc.genreId === genre.id);
+                    return (
+                      <div
+                        key={genre.id}
+                        className="space-y-1.5 rounded-lg border border-black/[0.07] bg-black/[0.015] p-2 dark:border-white/[0.07] dark:bg-white/[0.02]"
                       >
-                        <ArrowUp className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={tcIdx === activeCodes.length - 1}
-                        onClick={() => onReorderTaskCode(project.id, tc.id, 'down')}
-                        title="Move code down"
-                        className="rounded p-1 text-neutral-400 hover:text-neutral-800 disabled:opacity-25 dark:hover:text-white"
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTaskCode(project.id, tc.id)}
-                        title={`Delete task code ${tc.code}`}
-                        className="rounded p-1 text-neutral-400 hover:text-rose-500"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-
-                  {addingCodeForId === project.id ? (
-                    <div className="space-y-1.5 rounded-lg bg-black/[0.025] p-2 dark:bg-white/[0.03]">
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <input
-                          type="text"
-                          autoFocus
-                          value={newCodeText}
-                          onChange={(e) => setNewCodeText(e.target.value)}
-                          placeholder="Code (ENG-120)"
-                          className="rounded bg-white px-2 py-1 text-xs text-neutral-900 outline-none ring-1 ring-black/10 dark:bg-[#232329] dark:text-neutral-100 dark:ring-white/10"
-                        />
-                        <input
-                          type="text"
-                          value={newCodeLabel}
-                          onChange={(e) => setNewCodeLabel(e.target.value)}
-                          placeholder="Label (optional)"
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleCreateCode(project.id);
-                            } else if (e.key === 'Escape') {
-                              setAddingCodeForId(null);
+                        <div className="flex items-center gap-1">
+                          <Folder className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                          <input
+                            type="text"
+                            value={genre.name}
+                            aria-label={`Rename genre ${genre.name}`}
+                            onChange={(e) =>
+                              onUpdateGenre(project.id, genre.id, { name: e.target.value })
                             }
-                          }}
-                          className="rounded bg-white px-2 py-1 text-xs text-neutral-900 outline-none ring-1 ring-black/10 dark:bg-[#232329] dark:text-neutral-100 dark:ring-white/10"
-                        />
+                            className="min-w-0 flex-1 rounded bg-white px-2 py-1 text-xs font-semibold text-neutral-800 outline-none ring-1 ring-black/[0.06] focus:ring-black/25 dark:bg-[#232329] dark:text-neutral-200 dark:ring-white/[0.08]"
+                          />
+                          <button
+                            type="button"
+                            disabled={gIdx === 0}
+                            onClick={() => onReorderGenre(project.id, genre.id, 'up')}
+                            title="Move genre up"
+                            className="rounded p-1 text-neutral-400 hover:text-neutral-800 disabled:opacity-25 dark:hover:text-white"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={gIdx === activeGenres.length - 1}
+                            onClick={() => onReorderGenre(project.id, genre.id, 'down')}
+                            title="Move genre down"
+                            className="rounded p-1 text-neutral-400 hover:text-neutral-800 disabled:opacity-25 dark:hover:text-white"
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteGenre(project.id, genre.id);
+                              onShowToast(`Removed genre "${genre.name}" (codes kept)`);
+                            }}
+                            title={`Delete genre ${genre.name}`}
+                            aria-label={`Delete genre ${genre.name}`}
+                            className="rounded p-1 text-neutral-400 hover:text-rose-500"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+
+                        {genreCodes.length > 0 && (
+                          <div className="space-y-1.5 pl-2">
+                            {genreCodes.map((tc) => renderManageCodeRow(tc))}
+                          </div>
+                        )}
+
+                        {renderAddCodeInline(genre.id) ?? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAddingCodeTarget({ projectId: project.id, genreId: genre.id });
+                              setNewCodeText('');
+                              setNewCodeLabel('');
+                            }}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-neutral-500 transition hover:bg-black/[0.04] hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/[0.05] dark:hover:text-neutral-100"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Add Code
+                          </button>
+                        )}
                       </div>
+                    );
+                  })}
+
+                  {/* Ungrouped Task Codes directly under Project */}
+                  {ungroupedCodes.length > 0 && (
+                    <div className="space-y-1.5">
+                      {ungroupedCodes.map((tc) => renderManageCodeRow(tc))}
+                    </div>
+                  )}
+
+                  {renderAddCodeInline(null)}
+
+                  {addingGenreForProjectId === project.id && (
+                    <div className="space-y-1.5 rounded-lg bg-black/[0.025] p-2 dark:bg-white/[0.03]">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={newGenreName}
+                        onChange={(e) => setNewGenreName(e.target.value)}
+                        placeholder="Genre / folder name"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleCreateGenre(project.id);
+                          } else if (e.key === 'Escape') {
+                            setAddingGenreForProjectId(null);
+                          }
+                        }}
+                        className="w-full rounded bg-white px-2 py-1 text-xs text-neutral-900 outline-none ring-1 ring-black/10 dark:bg-[#232329] dark:text-neutral-100 dark:ring-white/10"
+                      />
                       <div className="flex justify-end gap-1">
                         <button
                           type="button"
-                          onClick={() => setAddingCodeForId(null)}
+                          onClick={() => setAddingGenreForProjectId(null)}
                           className="rounded px-2 py-0.5 text-[11px] text-neutral-500"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
-                          disabled={!newCodeText.trim()}
-                          onClick={() => handleCreateCode(project.id)}
+                          disabled={!newGenreName.trim()}
+                          onClick={() => handleCreateGenre(project.id)}
                           className="rounded bg-neutral-900 px-2.5 py-0.5 text-[11px] font-medium text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
                         >
-                          Add Code
+                          Add Genre
                         </button>
                       </div>
                     </div>
-                  ) : (
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => {
-                        setAddingCodeForId(project.id);
+                        setAddingCodeTarget({ projectId: project.id, genreId: null });
                         setNewCodeText('');
                         setNewCodeLabel('');
                       }}
@@ -638,29 +862,86 @@ export function ProjectsSidebar({
                       <Plus className="h-3 w-3" />
                       Add Task Code
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingGenreForProjectId(project.id);
+                        setNewGenreName('');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-neutral-500 transition hover:bg-black/[0.04] hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/[0.05] dark:hover:text-neutral-100"
+                    >
+                      <Folder className="h-3 w-3" />
+                      Add Genre
+                    </button>
+                  </div>
                 </div>
               </div>
             );
           })
         ) : (
-          /* NORMAL MODE: Clean everyday activity switching, zero admin clutter */
+          /* NORMAL MODE: Clean everyday activity switching (PROJ -> -Genre -> --Code) */
           filteredProjects.map((project) => {
+            const activeGenres = (project.genres ?? []).filter((g) => !g.archived);
+            const activeGenreIds = new Set(activeGenres.map((g) => g.id));
             const activeCodes = project.taskCodes.filter((tc) => !tc.archived);
-            const hasCodes = activeCodes.length > 0;
-            const isExpanded = expandedIds.has(project.id) || filter.trim().length > 0;
+            const ungroupedCodes = activeCodes.filter(
+              (tc) => !tc.genreId || !activeGenreIds.has(tc.genreId),
+            );
+            const hasChildren = activeGenres.length > 0 || activeCodes.length > 0;
+            const q = filter.trim().toLowerCase();
+            const isSearching = q.length > 0;
+            const isExpanded = expandedIds.has(project.id) || isSearching;
             const isRunningProject = runningEntry?.projectId === project.id;
+
+            const renderTaskCodeButton = (tc: TaskCode) => {
+              const isRunningCode =
+                runningEntry?.projectId === project.id && runningEntry?.taskCodeId === tc.id;
+              return (
+                <button
+                  key={tc.id}
+                  type="button"
+                  onClick={() => onSwitchTask(project.id, tc.id)}
+                  className={`group/tc flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
+                    isRunningCode
+                      ? 'bg-emerald-500/[0.12] text-emerald-950 ring-1 ring-emerald-500/25 dark:bg-emerald-500/[0.15] dark:text-emerald-100'
+                      : 'text-neutral-700 hover:bg-black/[0.045] dark:text-neutral-300 dark:hover:bg-white/[0.055]'
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                      {tc.code}
+                    </span>
+                    {tc.label && (
+                      <span className="mt-0.5 block whitespace-normal break-words text-xs leading-snug text-neutral-500 dark:text-neutral-400">
+                        {tc.label}
+                      </span>
+                    )}
+                  </span>
+
+                  {isRunningCode ? (
+                    <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                      Active
+                    </span>
+                  ) : (
+                    <span className="mt-0.5 shrink-0 text-xs font-medium text-neutral-400 opacity-0 transition group-hover/tc:opacity-100 group-focus-within/tc:opacity-100">
+                      Start
+                    </span>
+                  )}
+                </button>
+              );
+            };
 
             return (
               <div key={project.id} className="space-y-0.5">
                 <div
                   className={`group flex items-center gap-1 rounded-lg px-2 py-2 transition ${
-                    isRunningProject && !hasCodes
+                    isRunningProject && !hasChildren
                       ? 'bg-emerald-500/[0.11] text-emerald-950 ring-1 ring-emerald-500/25 dark:bg-emerald-500/[0.14] dark:text-emerald-100'
                       : 'hover:bg-black/[0.045] dark:hover:bg-white/[0.05]'
                   }`}
                 >
-                  {hasCodes ? (
+                  {hasChildren ? (
                     <button
                       type="button"
                       onClick={() => toggleExpand(project.id)}
@@ -681,15 +962,15 @@ export function ProjectsSidebar({
                   <button
                     type="button"
                     onClick={() => {
-                      if (hasCodes) {
+                      if (hasChildren) {
                         toggleExpand(project.id);
                       } else {
                         onSwitchTask(project.id, null);
                       }
                     }}
                     title={
-                      hasCodes
-                        ? `Expand ${project.name} to view task codes`
+                      hasChildren
+                        ? `Expand ${project.name} to view folders and codes`
                         : `Start tracking ${project.name}`
                     }
                     className="flex min-w-0 flex-1 items-center justify-between gap-2 pr-1 text-left"
@@ -700,12 +981,12 @@ export function ProjectsSidebar({
                       </span>
                     </span>
 
-                    {isRunningProject && !hasCodes ? (
+                    {isRunningProject && !hasChildren ? (
                       <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                         <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                         Active
                       </span>
-                    ) : !hasCodes ? (
+                    ) : !hasChildren ? (
                       <span className="shrink-0 text-xs font-medium text-neutral-400 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 dark:text-neutral-400">
                         Start
                       </span>
@@ -717,48 +998,95 @@ export function ProjectsSidebar({
                   </button>
                 </div>
 
-                {/* Expanded Task Activities */}
-                {isExpanded && hasCodes && (
-                  <div className="space-y-0.5 pl-7 pr-1 pb-1">
-                    {activeCodes.map((tc) => {
-                      const isRunningCode =
-                        runningEntry?.projectId === project.id &&
-                        runningEntry?.taskCodeId === tc.id;
-                      return (
-                        <button
-                          key={tc.id}
-                          type="button"
-                          onClick={() => onSwitchTask(project.id, tc.id)}
-                          className={`group/tc flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
-                            isRunningCode
-                              ? 'bg-emerald-500/[0.12] text-emerald-950 ring-1 ring-emerald-500/25 dark:bg-emerald-500/[0.15] dark:text-emerald-100'
-                              : 'text-neutral-700 hover:bg-black/[0.045] dark:text-neutral-300 dark:hover:bg-white/[0.055]'
-                          }`}
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
-                              {tc.code}
-                            </span>
-                            {tc.label && (
-                              <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">
-                                {tc.label}
-                              </span>
-                            )}
-                          </span>
+                {/* Expanded Genres & Task Activities */}
+                {isExpanded && hasChildren && (
+                  <div className="space-y-1 pl-6 pr-1 pb-1">
+                    {activeGenres.map((genre) => {
+                      const allGenreCodes = activeCodes.filter((tc) => tc.genreId === genre.id);
+                      const projectMatchesQuery = isSearching && project.name.toLowerCase().includes(q);
+                      const genreMatchesQuery = isSearching && genre.name.toLowerCase().includes(q);
+                      const matchingCodes = allGenreCodes.filter(
+                        (tc) =>
+                          tc.code.toLowerCase().includes(q) || tc.label.toLowerCase().includes(q),
+                      );
+                      if (
+                        isSearching &&
+                        !projectMatchesQuery &&
+                        !genreMatchesQuery &&
+                        matchingCodes.length === 0
+                      ) {
+                        return null;
+                      }
+                      const visibleGenreCodes =
+                        isSearching && !projectMatchesQuery && !genreMatchesQuery
+                          ? matchingCodes
+                          : allGenreCodes;
 
-                          {isRunningCode ? (
-                            <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                              Active
+                      const isGenreExpanded =
+                        expandedGenreIds.has(genre.id) || isSearching;
+                      const genreHasRunning = allGenreCodes.some(
+                        (tc) =>
+                          runningEntry?.projectId === project.id &&
+                          runningEntry?.taskCodeId === tc.id,
+                      );
+
+                      return (
+                        <div key={genre.id} className="space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandGenre(genre.id)}
+                            aria-expanded={isGenreExpanded}
+                            title={`Expand ${genre.name}`}
+                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] font-medium text-neutral-700 transition hover:bg-black/[0.04] dark:text-neutral-300 dark:hover:bg-white/[0.05]"
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {isGenreExpanded ? (
+                                <ChevronDown className="h-3 w-3 shrink-0 text-neutral-400" />
+                              ) : (
+                                <ChevronRight className="h-3 w-3 shrink-0 text-neutral-400" />
+                              )}
+                              {isGenreExpanded ? (
+                                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-neutral-400 dark:text-neutral-500" />
+                              ) : (
+                                <Folder className="h-3.5 w-3.5 shrink-0 text-neutral-400 dark:text-neutral-500" />
+                              )}
+                              <span className="truncate">{genre.name}</span>
                             </span>
-                          ) : (
-                            <span className="shrink-0 text-xs font-medium text-neutral-400 opacity-0 transition group-hover/tc:opacity-100 group-focus-within/tc:opacity-100">
-                              Start
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              {genreHasRunning && !isGenreExpanded && (
+                                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                              )}
+                              <span className="text-[11px] font-normal text-neutral-400 dark:text-neutral-500">
+                                {allGenreCodes.length}
+                              </span>
                             </span>
+                          </button>
+
+                          {isGenreExpanded && (
+                            <div className="space-y-0.5 border-l border-black/[0.06] pl-3 ml-3 dark:border-white/[0.07]">
+                              {visibleGenreCodes.length > 0 ? (
+                                visibleGenreCodes.map(renderTaskCodeButton)
+                              ) : (
+                                <div className="px-2.5 py-1.5 text-[11px] text-neutral-400 dark:text-neutral-500">
+                                  No codes in this genre
+                                </div>
+                              )}
+                            </div>
                           )}
-                        </button>
+                        </div>
                       );
                     })}
+
+                    {/* Direct (ungrouped) Task Codes under this Project */}
+                    {ungroupedCodes
+                      .filter(
+                        (tc) =>
+                          !isSearching ||
+                          project.name.toLowerCase().includes(q) ||
+                          tc.code.toLowerCase().includes(q) ||
+                          tc.label.toLowerCase().includes(q),
+                      )
+                      .map(renderTaskCodeButton)}
                   </div>
                 )}
               </div>

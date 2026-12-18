@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AppData, AppSettings, Project, TaskCode, TimeEntry } from '../domain/types';
+import type {
+  AppData,
+  AppSettings,
+  Project,
+  ProjectGenre,
+  TaskCode,
+  TimeEntry,
+} from '../domain/types';
 import {
+  applyEntryUpdate,
   cloneData,
   commitChange,
   createDefaultData,
@@ -10,6 +18,7 @@ import {
   insertManualEntry,
   redoHistory,
   reopenStoppedEntry,
+  startNewFromEntry,
   STORAGE_KEY,
   stopRunningEntry,
   switchToProjectTask,
@@ -118,6 +127,13 @@ export function useTimeStore() {
     [mutate],
   );
 
+  const startNewFromRow = useCallback(
+    (entryId: string) => {
+      mutate((draft) => startNewFromEntry(draft, entryId, Date.now()));
+    },
+    [mutate],
+  );
+
   const addManualEntry = useCallback(
     (options: {
       dateKey: string;
@@ -132,62 +148,17 @@ export function useTimeStore() {
     [mutate],
   );
 
-  const updateEntry = useCallback(
-    (entryId: string, patch: Partial<TimeEntry>) => {
-      mutate((draft) => ({
-        ...draft,
-        entries: draft.entries.map((e) => {
-          if (e.id !== entryId) return e;
-          const nextProjectId = patch.projectId !== undefined ? patch.projectId : e.projectId;
-          const nextTaskCodeId =
-            patch.taskCodeId !== undefined ? patch.taskCodeId : e.taskCodeId;
-          const proj = nextProjectId
-            ? draft.projects.find((p) => p.id === nextProjectId)
-            : undefined;
-          const tc =
-            nextTaskCodeId && proj
-              ? proj.taskCodes.find((t) => t.id === nextTaskCodeId)
-              : undefined;
-
-          const projectNameSnapshot =
-            patch.projectNameSnapshot !== undefined
-              ? patch.projectNameSnapshot
-              : proj
-                ? proj.name
-                : patch.projectId !== undefined
-                  ? undefined
-                  : e.projectNameSnapshot;
-
-          const taskCodeSnapshot =
-            patch.taskCodeSnapshot !== undefined
-              ? patch.taskCodeSnapshot
-              : tc
-                ? tc.code
-                : patch.taskCodeId !== undefined
-                  ? undefined
-                  : e.taskCodeSnapshot;
-
-          const taskLabelSnapshot =
-            patch.taskLabelSnapshot !== undefined
-              ? patch.taskLabelSnapshot
-              : tc
-                ? tc.label
-                : patch.taskCodeId !== undefined
-                  ? undefined
-                  : e.taskLabelSnapshot;
-
-          return {
-            ...e,
-            ...patch,
-            projectNameSnapshot,
-            taskCodeSnapshot,
-            taskLabelSnapshot,
-          };
-        }),
-      }));
-    },
-    [mutate],
-  );
+  const updateEntry = useCallback((entryId: string, patch: Partial<TimeEntry>): boolean => {
+    let adjustedAdjacentEnd = false;
+    setHistory((h) =>
+      commitChange(h, (draft) => {
+        const res = applyEntryUpdate(draft, entryId, patch);
+        adjustedAdjacentEnd = res.adjustedAdjacentEnd;
+        return res.data;
+      }),
+    );
+    return adjustedAdjacentEnd;
+  }, []);
 
   const deleteEntry = useCallback(
     (entryId: string) => {
@@ -305,11 +276,15 @@ export function useTimeStore() {
   );
 
   const addTaskCode = useCallback(
-    (projectId: string, input: { code: string; label?: string; pinned?: boolean }): TaskCode => {
+    (
+      projectId: string,
+      input: { code: string; label?: string; genreId?: string | null; pinned?: boolean },
+    ): TaskCode => {
       const tc: TaskCode = {
         id: uid('tc'),
         code: input.code.trim(),
         label: (input.label ?? '').trim(),
+        genreId: input.genreId ?? null,
         pinned: input.pinned ?? false,
         archived: false,
       };
@@ -320,6 +295,82 @@ export function useTimeStore() {
         ),
       }));
       return tc;
+    },
+    [mutate],
+  );
+
+  const addGenre = useCallback(
+    (projectId: string, input: { name: string }): ProjectGenre => {
+      const genre: ProjectGenre = {
+        id: uid('gen'),
+        name: input.name.trim(),
+        archived: false,
+      };
+      mutate((draft) => ({
+        ...draft,
+        projects: draft.projects.map((p) =>
+          p.id === projectId ? { ...p, genres: [...(p.genres ?? []), genre] } : p,
+        ),
+      }));
+      return genre;
+    },
+    [mutate],
+  );
+
+  const updateGenre = useCallback(
+    (projectId: string, genreId: string, patch: Partial<Omit<ProjectGenre, 'id'>>) => {
+      mutate((draft) => ({
+        ...draft,
+        projects: draft.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                genres: (p.genres ?? []).map((g) => (g.id === genreId ? { ...g, ...patch } : g)),
+              }
+            : p,
+        ),
+      }));
+    },
+    [mutate],
+  );
+
+  const deleteGenre = useCallback(
+    (projectId: string, genreId: string) => {
+      mutate((draft) => ({
+        ...draft,
+        projects: draft.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                genres: (p.genres ?? []).filter((g) => g.id !== genreId),
+                // Move any child codes back to project root so nothing is lost
+                taskCodes: p.taskCodes.map((tc) =>
+                  tc.genreId === genreId ? { ...tc, genreId: null } : tc,
+                ),
+              }
+            : p,
+        ),
+      }));
+    },
+    [mutate],
+  );
+
+  const reorderGenre = useCallback(
+    (projectId: string, genreId: string, direction: 'up' | 'down') => {
+      mutate((draft) => ({
+        ...draft,
+        projects: draft.projects.map((p) => {
+          if (p.id !== projectId) return p;
+          const genres = [...(p.genres ?? [])];
+          const idx = genres.findIndex((g) => g.id === genreId);
+          if (idx === -1) return p;
+          const nextIdx = direction === 'up' ? idx - 1 : idx + 1;
+          if (nextIdx < 0 || nextIdx >= genres.length) return p;
+          const [item] = genres.splice(idx, 1);
+          genres.splice(nextIdx, 0, item);
+          return { ...p, genres };
+        }),
+      }));
     },
     [mutate],
   );
@@ -404,6 +455,7 @@ export function useTimeStore() {
     switchTask,
     stopEntry,
     reopenEntry,
+    startNewFromRow,
     addManualEntry,
     updateEntry,
     deleteEntry,
@@ -412,6 +464,10 @@ export function useTimeStore() {
     updateProject,
     deleteProject,
     reorderProject,
+    addGenre,
+    updateGenre,
+    deleteGenre,
+    reorderGenre,
     addTaskCode,
     updateTaskCode,
     deleteTaskCode,

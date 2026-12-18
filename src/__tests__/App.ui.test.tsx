@@ -65,11 +65,11 @@ describe('TimeFlow Complete UX & Integration Tests', () => {
     fireEvent.click(engBtn);
     expect(screen.getAllByText('Running')).toHaveLength(1);
 
-    // Stop the timer and resume it directly from the row Resume button (no Ctrl+Z needed)
+    // Stop the timer and start it NEW from the row Play button (ends running entry & creates a fresh running block)
     fireEvent.click(screen.getByRole('button', { name: /Stop Timer/i }));
     expect(screen.queryByText('Running')).not.toBeInTheDocument();
-    const resumeRowBtn = screen.getAllByRole('button', { name: /^Resume Apollo Portal entry$/i })[0];
-    fireEvent.click(resumeRowBtn);
+    const startNewRowBtn = screen.getAllByRole('button', { name: /^Start Apollo Portal new$/i })[0];
+    fireEvent.click(startNewRowBtn);
     expect(screen.getByText('Running')).toBeInTheDocument();
   });
 
@@ -269,5 +269,86 @@ describe('TimeFlow Complete UX & Integration Tests', () => {
     expect(screen.getByText('No time recorded today')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /View Previous Entries/i }));
     expect(screen.getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument();
+  });
+
+  it('supports nested PROJ -> Genre -> Code folders and Manage mode Genre creation', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+
+    // Beacon Ops has Genres ("Core Operations" -> OPS-201)
+    fireEvent.click(screen.getByTitle(/Expand Beacon Ops/i));
+    expect(screen.getByText('Core Operations')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /OPS-201/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Expand Core Operations'));
+    const opsBtn = screen.getByRole('button', { name: /OPS-201/i });
+    expect(opsBtn).toBeInTheDocument();
+    fireEvent.click(opsBtn);
+    expect(screen.getByRole('button', { name: /Stop Timer/i })).toBeInTheDocument();
+
+    // Manage mode: add a Genre inside Apollo Portal
+    fireEvent.click(screen.getByRole('button', { name: /^Manage$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Add Genre/i })[0]);
+    const genreInput = screen.getByPlaceholderText(/Genre \/ folder name/i);
+    fireEvent.change(genreInput, { target: { value: 'Backend Services' } });
+    fireEvent.keyDown(genreInput, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+    fireEvent.click(screen.getByTitle(/Expand Apollo Portal/i));
+    expect(screen.getByText('Backend Services')).toBeInTheDocument();
+  });
+
+  it('saves typed custom task code when clicking away with the mouse instead of pressing Enter', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Entry/i }));
+    const firstCodeBtn = screen.getAllByRole('button', { name: 'Task code' })[0];
+    fireEvent.click(firstCodeBtn);
+
+    const searchInput = screen.getByPlaceholderText(/Pick saved or type temporary/i);
+    fireEvent.change(searchInput, { target: { value: 'ADHOC-77' } });
+    // Click away outside the combobox instead of pressing Enter
+    fireEvent.mouseDown(document.body);
+
+    expect(screen.queryByPlaceholderText(/Pick saved or type temporary/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText('ADHOC-77').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('updates old project End time when changing current contiguous project Start time', () => {
+    const todayKey = toDateKey();
+    const t = (h: number, m: number) => {
+      const d = new Date();
+      d.setHours(h, m, 0, 0);
+      return d.getTime();
+    };
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        projects: [
+          { id: 'p1', name: 'Old Project', color: '#6474ad', pinned: true, archived: false, createdAt: 1, taskCodes: [] },
+          { id: 'p2', name: 'Current Project', color: '#4e8a70', pinned: true, archived: false, createdAt: 1, taskCodes: [] },
+        ],
+        entries: [
+          { id: 'curr', dateKey: todayKey, projectId: 'p2', taskCodeId: null, startTimeMs: t(14, 2), endTimeMs: null, notes: '', createdAt: 2 },
+          { id: 'prev', dateKey: todayKey, projectId: 'p1', taskCodeId: null, startTimeMs: t(13, 0), endTimeMs: t(14, 2), notes: '', createdAt: 1 },
+        ],
+        settings: DEFAULT_SETTINGS,
+      }),
+    );
+
+    render(<App />);
+    const startInputs = screen.getAllByLabelText('Start time') as HTMLInputElement[];
+    const endInputs = screen.getAllByLabelText('End time') as HTMLInputElement[];
+    expect(startInputs[0].value).toBe('2:02 PM');
+    expect(endInputs[0].value).toBe('2:02 PM');
+
+    fireEvent.focus(startInputs[0]);
+    fireEvent.change(startInputs[0], { target: { value: '2:00 PM' } });
+    fireEvent.blur(startInputs[0]);
+
+    expect((screen.getAllByLabelText('Start time')[0] as HTMLInputElement).value).toBe('2:00 PM');
+    expect((screen.getAllByLabelText('End time')[0] as HTMLInputElement).value).toBe('2:00 PM');
   });
 });

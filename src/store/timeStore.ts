@@ -1,5 +1,5 @@
 import { addDaysToDateKey, toDateKey } from '../domain/timeParser';
-import type { AppData, AppSettings, Project, TaskCode, TimeEntry } from '../domain/types';
+import type { AppData, AppSettings, Project, ProjectGenre, TaskCode, TimeEntry } from '../domain/types';
 
 export const STORAGE_KEY = 'timeflow.app.v1';
 export const HISTORY_STORAGE_KEY = 'timeflow.history.v1';
@@ -219,6 +219,165 @@ export function reopenStoppedEntry(data: AppData, entryId: string, nowMs: number
   };
 }
 
+/**
+ * Ends any currently running entry at nowMs (discarding empty <30s accidental clicks)
+ * and starts a brand new running entry copying the chosen entry's project, task code,
+ * or temporary manual snapshots.
+ */
+export function startNewFromEntry(
+  data: AppData,
+  entryId: string,
+  nowMs: number = Date.now(),
+): AppData {
+  const source = data.entries.find((e) => e.id === entryId);
+  if (!source || source.endTimeMs === null) return data;
+
+  const alreadyRunningSame = data.entries.find(
+    (e) =>
+      e.endTimeMs === null &&
+      e.projectId === source.projectId &&
+      e.taskCodeId === source.taskCodeId &&
+      (e.projectNameSnapshot ?? '') === (source.projectNameSnapshot ?? '') &&
+      (e.taskCodeSnapshot ?? '') === (source.taskCodeSnapshot ?? ''),
+  );
+  if (alreadyRunningSame) return data;
+
+  const todayKey = toDateKey(nowMs);
+  const nextEntries: TimeEntry[] = [];
+  for (const entry of data.entries) {
+    if (data.settings.autoCloseRunningOnSwitch && entry.endTimeMs === null) {
+      const elapsed = Math.max(0, nowMs - entry.startTimeMs);
+      if (elapsed < SHORT_DISCARD_MS_ON_SWITCH && !hasManualEntryContent(entry)) {
+        continue;
+      }
+      nextEntries.push({
+        ...entry,
+        endTimeMs: Math.max(entry.startTimeMs, nowMs),
+      });
+    } else {
+      nextEntries.push(entry);
+    }
+  }
+
+  const proj = source.projectId ? data.projects.find((p) => p.id === source.projectId) : undefined;
+  const tc =
+    source.taskCodeId && proj
+      ? proj.taskCodes.find((t) => t.id === source.taskCodeId)
+      : undefined;
+
+  const newEntry: TimeEntry = {
+    id: uid('ent'),
+    dateKey: todayKey,
+    projectId: source.projectId,
+    taskCodeId: source.taskCodeId,
+    projectNameSnapshot: proj?.name ?? source.projectNameSnapshot,
+    taskCodeSnapshot: tc?.code ?? source.taskCodeSnapshot,
+    taskLabelSnapshot: tc?.label ?? source.taskLabelSnapshot,
+    startTimeMs: nowMs,
+    endTimeMs: null,
+    notes: '',
+    createdAt: nowMs,
+  };
+
+  return {
+    ...data,
+    entries: [newEntry, ...nextEntries],
+  };
+}
+
+/**
+ * Updates an entry and, when Start time is adjusted on an entry that seamlessly followed
+ * a previous entry (its End time matched old Start within the same minute), updates that
+ * previous entry's End time to match so contiguous switches stay synchronized without overlap.
+ */
+export function applyEntryUpdate(
+  data: AppData,
+  entryId: string,
+  patch: Partial<TimeEntry>,
+): { data: AppData; adjustedAdjacentEnd: boolean } {
+  const target = data.entries.find((e) => e.id === entryId);
+  if (!target) return { data, adjustedAdjacentEnd: false };
+
+  const oldStart = target.startTimeMs;
+  const nextStart = patch.startTimeMs;
+  const shouldCheckAdjacent = nextStart !== undefined && nextStart !== oldStart;
+  let adjustedAdjacentEnd = false;
+
+  const entries = data.entries.map((e) => {
+    if (e.id === entryId) {
+      const nextProjectId = patch.projectId !== undefined ? patch.projectId : e.projectId;
+      const nextTaskCodeId =
+        patch.taskCodeId !== undefined ? patch.taskCodeId : e.taskCodeId;
+      const proj = nextProjectId
+        ? data.projects.find((p) => p.id === nextProjectId)
+        : undefined;
+      const tc =
+        nextTaskCodeId && proj
+          ? proj.taskCodes.find((t) => t.id === nextTaskCodeId)
+          : undefined;
+
+      const projectNameSnapshot =
+        patch.projectNameSnapshot !== undefined
+          ? patch.projectNameSnapshot
+          : proj
+            ? proj.name
+            : patch.projectId !== undefined
+              ? undefined
+              : e.projectNameSnapshot;
+
+      const taskCodeSnapshot =
+        patch.taskCodeSnapshot !== undefined
+          ? patch.taskCodeSnapshot
+          : tc
+            ? tc.code
+            : patch.taskCodeId !== undefined
+              ? undefined
+              : e.taskCodeSnapshot;
+
+      const taskLabelSnapshot =
+        patch.taskLabelSnapshot !== undefined
+          ? patch.taskLabelSnapshot
+          : tc
+            ? tc.label
+            : patch.taskCodeId !== undefined
+              ? undefined
+              : e.taskLabelSnapshot;
+
+      return {
+        ...e,
+        ...patch,
+        projectNameSnapshot,
+        taskCodeSnapshot,
+        taskLabelSnapshot,
+      };
+    }
+
+    if (
+      shouldCheckAdjacent &&
+      e.dateKey === target.dateKey &&
+      e.endTimeMs !== null &&
+      Math.abs(e.endTimeMs - oldStart) < 60_000 &&
+      nextStart >= e.startTimeMs
+    ) {
+      adjustedAdjacentEnd = true;
+      return {
+        ...e,
+        endTimeMs: nextStart,
+      };
+    }
+
+    return e;
+  });
+
+  return {
+    data: {
+      ...data,
+      entries,
+    },
+    adjustedAdjacentEnd,
+  };
+}
+
 export function insertManualEntry(
   data: AppData,
   options: {
@@ -268,13 +427,25 @@ export function insertManualEntry(
 
 export function createProject(
   data: AppData,
-  input: { name: string; color?: string; pinned?: boolean; taskCodes?: Array<{ code: string; label?: string }> },
+  input: {
+    name: string;
+    color?: string;
+    pinned?: boolean;
+    genres?: Array<{ name: string }>;
+    taskCodes?: Array<{ code: string; label?: string; genreId?: string | null }>;
+  },
 ): { data: AppData; project: Project } {
   const color = input.color ?? PROJECT_COLORS[data.projects.length % PROJECT_COLORS.length];
+  const genres: ProjectGenre[] = (input.genres ?? []).map((g) => ({
+    id: uid('gen'),
+    name: g.name.trim(),
+    archived: false,
+  }));
   const taskCodes: TaskCode[] = (input.taskCodes ?? []).map((tc, idx) => ({
     id: uid('tc'),
     code: tc.code.trim(),
     label: (tc.label ?? '').trim(),
+    genreId: tc.genreId ?? null,
     pinned: idx === 0,
     archived: false,
   }));
@@ -286,6 +457,7 @@ export function createProject(
     pinned: input.pinned ?? true,
     archived: false,
     createdAt: Date.now(),
+    genres,
     taskCodes,
   };
 
@@ -329,9 +501,27 @@ export function createSampleWorkspace(nowMs: number = Date.now()): AppData {
     pinned: true,
     archived: false,
     createdAt: nowMs - 86400000,
+    genres: [
+      { id: 'gen_b1', name: 'Core Operations', archived: false },
+      { id: 'gen_b2', name: 'Client Coordination', archived: false },
+    ],
     taskCodes: [
-      { id: 'tc_b1', code: 'OPS-201', label: 'Daily Triage', pinned: true, archived: false },
-      { id: 'tc_b2', code: 'OPS-215', label: 'Client Sync', pinned: false, archived: false },
+      {
+        id: 'tc_b1',
+        code: 'OPS-201',
+        label: 'Daily Triage & Queue Monitoring',
+        genreId: 'gen_b1',
+        pinned: true,
+        archived: false,
+      },
+      {
+        id: 'tc_b2',
+        code: 'OPS-215',
+        label: 'Client Sync & Escalation Support',
+        genreId: 'gen_b2',
+        pinned: false,
+        archived: false,
+      },
     ],
   };
 

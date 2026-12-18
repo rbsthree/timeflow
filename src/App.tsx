@@ -40,6 +40,7 @@ export function App() {
     switchTask,
     stopEntry,
     reopenEntry,
+    startNewFromRow,
     addManualEntry,
     updateEntry,
     deleteEntry,
@@ -48,6 +49,10 @@ export function App() {
     updateProject,
     deleteProject,
     reorderProject,
+    addGenre,
+    updateGenre,
+    deleteGenre,
+    reorderGenre,
     addTaskCode,
     updateTaskCode,
     deleteTaskCode,
@@ -246,6 +251,10 @@ export function App() {
         onUpdateProject={updateProject}
         onDeleteProject={deleteProject}
         onReorderProject={reorderProject}
+        onAddGenre={addGenre}
+        onUpdateGenre={updateGenre}
+        onDeleteGenre={deleteGenre}
+        onReorderGenre={reorderGenre}
         onAddTaskCode={addTaskCode}
         onUpdateTaskCode={updateTaskCode}
         onDeleteTaskCode={deleteTaskCode}
@@ -493,6 +502,15 @@ export function App() {
                 onReopenEntry={(id) => {
                   reopenEntry(id);
                   showToast('Reopened entry timer', { undoable: true });
+                }}
+                onStartNewFromEntry={(id) => {
+                  const src = data.entries.find((e) => e.id === id);
+                  const proj = src?.projectId
+                    ? data.projects.find((p) => p.id === src.projectId)
+                    : undefined;
+                  const label = proj?.name ?? src?.projectNameSnapshot ?? 'entry';
+                  startNewFromRow(id);
+                  showToast(`Started new timer for ${label}`, { undoable: true });
                 }}
                 onInsertManualEntry={addManualEntry}
                 onCreateFirstProject={() => {

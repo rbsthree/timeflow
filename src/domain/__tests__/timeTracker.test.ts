@@ -5,11 +5,13 @@ import { getStaleTimerInfo, parseTimeInput, roundSecondsToTenths } from '../time
 import { buildWeekMatrix } from '../weekMatrix';
 import type { Project, TimeEntry } from '../types';
 import {
+  applyEntryUpdate,
   commitChange,
   createDefaultData,
   createProject,
   redoHistory,
   reopenStoppedEntry,
+  startNewFromEntry,
   stopRunningEntry,
   switchToProjectTask,
   undoHistory,
@@ -210,6 +212,82 @@ describe('timeStore switching and undo/redo', () => {
     expect(data.entries).toHaveLength(1);
     expect(data.entries[0].endTimeMs).toBeNull();
     expect(data.entries[0].startTimeMs).toBe(t1);
+  });
+
+  it('ends current running project and starts an old entry as a new running block via startNewFromEntry', () => {
+    let data = createDefaultData();
+    const r1 = createProject(data, { name: 'P1', taskCodes: [{ code: 'C1' }] });
+    const r2 = createProject(r1.data, { name: 'P2', taskCodes: [{ code: 'C2' }] });
+    data = r2.data;
+
+    const t1 = 1_700_000_000_000;
+    const t2 = t1 + 30 * 60 * 1000;
+    const t3 = t2 + 20 * 60 * 1000;
+
+    data = switchToProjectTask(data, r1.project.id, r1.project.taskCodes[0].id, t1);
+    const oldP1Id = data.entries[0].id;
+    data = switchToProjectTask(data, r2.project.id, r2.project.taskCodes[0].id, t2);
+    data = startNewFromEntry(data, oldP1Id, t3);
+
+    expect(data.entries).toHaveLength(3);
+    const oldP1 = data.entries.find((e) => e.id === oldP1Id)!;
+    const p2Entry = data.entries.find((e) => e.projectId === r2.project.id)!;
+    const newP1 = data.entries.find((e) => e.id !== oldP1Id && e.projectId === r1.project.id)!;
+
+    expect(oldP1.startTimeMs).toBe(t1);
+    expect(oldP1.endTimeMs).toBe(t2);
+    expect(p2Entry.endTimeMs).toBe(t3);
+    expect(newP1.startTimeMs).toBe(t3);
+    expect(newP1.endTimeMs).toBeNull();
+  });
+
+  it('syncs previous contiguous entry End time when current Start time is changed', () => {
+    const t = (h: number, m: number) => new Date(2026, 11, 18, h, m, 0, 0).getTime();
+    let data = createDefaultData();
+    const r1 = createProject(data, { name: 'P1' });
+    const r2 = createProject(r1.data, { name: 'P2' });
+    data = {
+      ...r2.data,
+      entries: [
+        {
+          id: 'gap_old',
+          dateKey: '2026-12-18',
+          projectId: r1.project.id,
+          taskCodeId: null,
+          startTimeMs: t(10, 0),
+          endTimeMs: t(11, 0),
+          notes: '',
+          createdAt: 1,
+        },
+        {
+          id: 'prev_block',
+          dateKey: '2026-12-18',
+          projectId: r1.project.id,
+          taskCodeId: null,
+          startTimeMs: t(13, 0),
+          endTimeMs: t(14, 2),
+          notes: '',
+          createdAt: 2,
+        },
+        {
+          id: 'curr_block',
+          dateKey: '2026-12-18',
+          projectId: r2.project.id,
+          taskCodeId: null,
+          startTimeMs: t(14, 2),
+          endTimeMs: null,
+          notes: '',
+          createdAt: 3,
+        },
+      ],
+    };
+
+    const res = applyEntryUpdate(data, 'curr_block', { startTimeMs: t(14, 0) });
+    expect(res.adjustedAdjacentEnd).toBe(true);
+    expect(res.data.entries.find((e) => e.id === 'curr_block')?.startTimeMs).toBe(t(14, 0));
+    expect(res.data.entries.find((e) => e.id === 'prev_block')?.endTimeMs).toBe(t(14, 0));
+    // Unrelated block with gap stays untouched
+    expect(res.data.entries.find((e) => e.id === 'gap_old')?.endTimeMs).toBe(t(11, 0));
   });
 
   it('auto-discards empty misclick entries (<30s on switch, <15s on stop)', () => {

@@ -475,7 +475,7 @@ export function ConsolidatedSummary({
                                 {tc.code}
                               </span>
                               {tc.label && (
-                                <span className="truncate text-neutral-500 dark:text-neutral-400">
+                                <span className="whitespace-normal break-words text-neutral-500 dark:text-neutral-400">
                                   — {tc.label}
                                 </span>
                               )}

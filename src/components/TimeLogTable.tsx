@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  Play,
   Plus,
-  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { consolidateEntries } from '../domain/consolidation';
@@ -28,10 +28,11 @@ interface TimeLogTableProps {
   projects: Project[];
   settings: AppSettings;
   nowMs: number;
-  onUpdateEntry: (id: string, patch: Partial<TimeEntry>) => void;
+  onUpdateEntry: (id: string, patch: Partial<TimeEntry>) => boolean | void;
   onDeleteEntry: (id: string) => void;
   onDeleteZeroMinuteEntries: (dateKey: string) => void;
   onReopenEntry: (id: string) => void;
+  onStartNewFromEntry: (id: string) => void;
   onInsertManualEntry: (options: {
     dateKey: string;
     projectId?: string;
@@ -252,7 +253,7 @@ function splitDayTitle(dateKey: string, todayKey: string): { primary: string; se
 }
 
 const LOG_GRID_COLS =
-  'md:grid-cols-[minmax(120px,1.15fr)_minmax(130px,1.25fr)_88px_88px_72px_minmax(120px,1.25fr)_68px]';
+  'md:grid-cols-[minmax(120px,1.1fr)_minmax(150px,1.4fr)_86px_86px_70px_minmax(110px,1.15fr)_64px]';
 
 export function TimeLogTable({
   scope = 'today',
@@ -264,6 +265,7 @@ export function TimeLogTable({
   onDeleteEntry,
   onDeleteZeroMinuteEntries,
   onReopenEntry,
+  onStartNewFromEntry,
   onInsertManualEntry,
   onCreateFirstProject,
   onLoadSample,
@@ -551,11 +553,24 @@ export function TimeLogTable({
                       });
                     }
 
-                    const rowTaskCodeOptions: ComboboxOption[] = projectCodes.map((tc) => ({
-                      value: tc.id,
-                      label: tc.code,
-                      sublabel: tc.label || undefined,
-                    }));
+                    const genreMap = new Map(
+                      (project?.genres ?? [])
+                        .filter((g) => !g.archived)
+                        .map((g) => [g.id, g.name]),
+                    );
+                    const rowTaskCodeOptions: ComboboxOption[] = projectCodes.map((tc) => {
+                      const genreName = tc.genreId ? genreMap.get(tc.genreId) : undefined;
+                      const sublabel = genreName
+                        ? tc.label
+                          ? `${genreName} · ${tc.label}`
+                          : genreName
+                        : tc.label || undefined;
+                      return {
+                        value: tc.id,
+                        label: tc.code,
+                        sublabel,
+                      };
+                    });
 
                     return (
                       <div
@@ -623,6 +638,7 @@ export function TimeLogTable({
                               }
                               allowEmptyOption={{ value: '', label: 'No task code' }}
                               hideChevron
+                              wrapSublabel
                               searchPlaceholder="Pick saved or type temporary…"
                               onChange={(val) => {
                                 onUpdateEntry(entry.id, { taskCodeId: val || null });
@@ -657,7 +673,15 @@ export function TimeLogTable({
                                     endTimeMs: nextStartMs,
                                   });
                                 } else {
-                                  onUpdateEntry(entry.id, { startTimeMs: nextStartMs });
+                                  const syncedPrev = onUpdateEntry(entry.id, {
+                                    startTimeMs: nextStartMs,
+                                  });
+                                  if (syncedPrev) {
+                                    onShowToast(
+                                      "Updated Start time and matched previous entry's End time",
+                                      { undoable: true },
+                                    );
+                                  }
                                 }
                               }}
                               onAdvance={() => focusCell(entry.id, isRunning ? 'notes' : 'end')}
@@ -724,17 +748,17 @@ export function TimeLogTable({
                             onChange={(next) => onUpdateEntry(entry.id, { notes: next })}
                           />
 
-                          {/* Accessible Resume & Delete */}
+                          {/* Accessible Start-New & Delete */}
                           <div className="flex shrink-0 items-center justify-end gap-0.5">
                             {!isRunning && (
                               <button
                                 type="button"
-                                onClick={() => onReopenEntry(entry.id)}
-                                title="Resume this entry (continue timer)"
-                                aria-label={`Resume ${projectDisplayName} entry`}
+                                onClick={() => onStartNewFromEntry(entry.id)}
+                                title="End current timer and start a new entry for this project"
+                                aria-label={`Start ${projectDisplayName} new`}
                                 className="rounded-md p-1.5 text-neutral-400 transition hover:bg-black/[0.06] hover:text-neutral-900 focus:text-neutral-900 dark:text-neutral-500 dark:hover:bg-white/[0.08] dark:hover:text-white"
                               >
-                                <RotateCcw className="h-3.5 w-3.5" />
+                                <Play className="h-3.5 w-3.5" />
                               </button>
                             )}
                             <button
