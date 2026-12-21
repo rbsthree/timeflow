@@ -82,6 +82,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
             </h3>
             <div className="space-y-1.5 text-xs">
               {[
+                ['← / →', 'Switch Time Log, Summary & Previous Entries'],
                 ['Ctrl / Cmd + K', 'Search projects & tasks'],
                 ['Ctrl / Cmd + Z', 'Undo last change'],
                 ['Ctrl / Cmd + Shift + Z', 'Redo'],

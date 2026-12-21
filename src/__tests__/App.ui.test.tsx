@@ -90,6 +90,9 @@ describe('TimeFlow Complete UX & Integration Tests', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Timesheet Summary/i }));
     expect(screen.getByRole('button', { name: /Copy Timesheet/i })).toBeInTheDocument();
+    // Projects in Timesheet Summary are expanded by default (showing task codes immediately)
+    expect(screen.getByText('ENG-104')).toBeInTheDocument();
+    expect(screen.getByText('OPS-201')).toBeInTheDocument();
 
     // Switch to This Week -> Daily Grid
     fireEvent.click(screen.getByRole('button', { name: 'This Week' }));
@@ -350,5 +353,39 @@ describe('TimeFlow Complete UX & Integration Tests', () => {
 
     expect((screen.getAllByLabelText('Start time')[0] as HTMLInputElement).value).toBe('2:00 PM');
     expect((screen.getAllByLabelText('End time')[0] as HTMLInputElement).value).toBe('2:00 PM');
+  });
+
+  it('switches workspace pages with Left/Right arrow keys unless typing in an input', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+
+    expect(screen.getByRole('button', { name: 'Time Log' })).toHaveAttribute('aria-current', 'page');
+
+    // ArrowRight moves Time Log -> Timesheet Summary -> Previous Entries
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(screen.getByRole('button', { name: /Timesheet Summary/i })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(screen.getByRole('button', { name: 'Previous Entries' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    // ArrowLeft moves back Previous Entries -> Timesheet Summary -> Time Log
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByRole('button', { name: /Timesheet Summary/i })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByRole('button', { name: 'Time Log' })).toHaveAttribute('aria-current', 'page');
+
+    // Does not switch pages when focused inside a text input
+    const searchInput = screen.getByPlaceholderText(/Find project or task/i);
+    fireEvent.keyDown(searchInput, { key: 'ArrowRight' });
+    expect(screen.getByRole('button', { name: 'Time Log' })).toHaveAttribute('aria-current', 'page');
   });
 });

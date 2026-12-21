@@ -29,6 +29,7 @@ import { useTimeStore } from './store/useTimeStore';
 const SIDEBAR_COLLAPSED_KEY = 'timeflow.sidebarCollapsed.v1';
 
 type WorkspaceTab = 'log' | 'summary' | 'previous';
+const WORKSPACE_TAB_ORDER: WorkspaceTab[] = ['log', 'summary', 'previous'];
 
 export function App() {
   const {
@@ -166,7 +167,7 @@ export function App() {
     return () => window.clearInterval(id);
   }, [runningEntry]);
 
-  // Global keyboard shortcuts (Ctrl/Cmd+K, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z)
+  // Global keyboard shortcuts (Ctrl/Cmd+K, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Left/Right tab switch)
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const mod = e.ctrlKey || e.metaKey;
@@ -183,7 +184,29 @@ export function App() {
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable);
+
+      if (
+        !isTyping &&
+        !mod &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !settingsOpen &&
+        !helpOpen &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+      ) {
+        e.preventDefault();
+        setActiveTab((curr) => {
+          const idx = WORKSPACE_TAB_ORDER.indexOf(curr);
+          const nextIdx =
+            e.key === 'ArrowRight'
+              ? Math.min(WORKSPACE_TAB_ORDER.length - 1, idx + 1)
+              : Math.max(0, idx - 1);
+          return WORKSPACE_TAB_ORDER[nextIdx];
+        });
+        return;
+      }
 
       if (mod && !isTyping && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -199,7 +222,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo]);
+  }, [undo, redo, settingsOpen, helpOpen]);
 
   const runningElapsedSecs = runningEntry
     ? Math.max(0, Math.floor((nowMs - runningEntry.startTimeMs) / 1000))

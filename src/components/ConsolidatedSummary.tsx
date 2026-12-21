@@ -41,7 +41,7 @@ export function ConsolidatedSummary({
   const [period, setPeriod] = useState<SummaryPeriod>('today');
   const [weekMode, setWeekMode] = useState<WeekViewMode>('totals');
   const [anchorDateKey, setAnchorDateKey] = useState<string>(todayKey);
-  const [expandedProjectIds, setExpandedProjectIds] = useState<Set<string>>(new Set());
+  const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(new Set());
   const [expandedTaskKeys, setExpandedTaskKeys] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);
 
@@ -131,7 +131,7 @@ export function ConsolidatedSummary({
   ]);
 
   const toggleProjectExpand = (projectId: string) => {
-    setExpandedProjectIds((prev) => {
+    setCollapsedProjectIds((prev) => {
       const next = new Set(prev);
       if (next.has(projectId)) next.delete(projectId);
       else next.add(projectId);
@@ -412,7 +412,7 @@ export function ConsolidatedSummary({
       ) : (
         <div className="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
           {result.projects.map((proj) => {
-            const isProjectOpen = expandedProjectIds.has(proj.projectId);
+            const isProjectOpen = !collapsedProjectIds.has(proj.projectId);
             return (
               <div key={proj.projectId} className="py-4">
                 <button
