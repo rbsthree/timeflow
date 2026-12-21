@@ -202,13 +202,21 @@ export function SearchableCombobox({
           )}
           {wrapSublabel && selectedOption && value !== '' && selectedOption.sublabel ? (
             <span className="min-w-0 flex-1">
-              <span className="block truncate">{selectedOption.label}</span>
+              <span className="block whitespace-normal break-words leading-snug">
+                {selectedOption.label}
+              </span>
               <span className="block whitespace-normal break-words text-xs font-normal leading-snug text-neutral-500 dark:text-neutral-400">
                 {selectedOption.sublabel}
               </span>
             </span>
           ) : (
-            <span className="truncate">
+            <span
+              className={
+                wrapSublabel && !isPlaceholder
+                  ? 'whitespace-normal break-words leading-snug'
+                  : 'truncate'
+              }
+            >
               {selectedOption && value !== ''
                 ? selectedOption.sublabel
                   ? `${selectedOption.label} — ${selectedOption.sublabel}`
