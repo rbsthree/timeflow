@@ -5,7 +5,7 @@ A clean, keyboard-friendly time tracking application built as a modular TypeScri
 ## Quick Start (Windows / macOS)
 
 - **Zero install:** Open `TimeFlow.html` directly in Microsoft Edge, Chrome, or Safari.
-- **Install as a Windows app (recommended):** After cloning, double-click `Install-TimeFlow-Windows.bat` once. TimeFlow then appears in Start / app search; right-click it there and choose **Pin to taskbar**. The app opens the `TimeFlow.html` in this folder, so every `git pull` updates it. Re-run the installer only if you move the folder. To remove it, delete the TimeFlow shortcut from the Start menu.
+- **Install as a Windows app (recommended):** After cloning, double-click `Install-TimeFlow-Windows.bat` once. TimeFlow then appears in Start / app search; right-click it there and choose **Pin to taskbar**. The app opens the `TimeFlow.html` in this folder, so every `git pull` updates it. Re-run the installer if you move the folder, or if the pinned icon and the open window show as two icons (then unpin and pin again). To remove it, delete the TimeFlow shortcut from the Start menu. To open TimeFlow at sign-in, copy that shortcut into the folder opened by `Win+R` → `shell:startup`; delete the copy to stop.
 - **Windows App Window:** Double-click `Open-TimeFlow-Windows.bat` (or in Edge go to **Menu → Apps → Install this site as an app**) to run TimeFlow in its own standalone desktop window.
 
 ## Key Features
