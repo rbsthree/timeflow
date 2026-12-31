@@ -34,7 +34,7 @@ function Get-TimeFlowGit {
   }
 }
 
-# Runs git without a console window. Returns its exit code, or -1 if it ran out of time.
+# Runs git without a console window. Code is git's exit code, or -1 if it ran out of time.
 function Invoke-TimeFlowGit([string]$Git, [string]$Arguments, [int]$TimeoutSeconds) {
   $info = New-Object System.Diagnostics.ProcessStartInfo
   $info.FileName = $Git
@@ -42,12 +42,19 @@ function Invoke-TimeFlowGit([string]$Git, [string]$Arguments, [int]$TimeoutSecon
   $info.WorkingDirectory = $TimeFlowRoot
   $info.UseShellExecute = $false
   $info.CreateNoWindow = $true
+  $info.RedirectStandardError = $true
   $process = [System.Diagnostics.Process]::Start($info)
-  if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+  $stderr = $process.StandardError.ReadToEndAsync()
+  if (-not $process.WaitForExit([Math]::Max(0, $TimeoutSeconds) * 1000)) {
     try { $process.Kill() } catch { }
-    return -1
+    return @{ Code = -1; Message = '' }
   }
-  return $process.ExitCode
+  $message = ''
+  if ($stderr.Wait(1000)) {
+    # Leave out any sign-in details saved in the GitHub address
+    $message = ($stderr.Result.Trim() -replace '\s+', ' ') -replace '//[^/@ ]+@', '//'
+  }
+  return @{ Code = $process.ExitCode; Message = $message }
 }
 
 # Gets the newest version of the current branch. Only ever fast-forwards, so it cannot
@@ -62,10 +69,20 @@ function Update-TimeFlow([int]$TimeoutSeconds, [switch]$AllowSignIn) {
   if ($AllowSignIn) { $env:GCM_INTERACTIVE = $null } else { $env:GCM_INTERACTIVE = 'never' }
 
   # Only the download can be cut short; applying it is local and quick.
-  $code = Invoke-TimeFlowGit $git 'fetch --quiet' $TimeoutSeconds
-  if ($code -eq -1) { return 'GitHub took too long to answer' }
-  if ($code -ne 0) { return 'Git could not reach or sign in to GitHub' }
-  $code = Invoke-TimeFlowGit $git 'merge --ff-only --quiet' 60
-  if ($code -ne 0) { return 'this folder has local changes or is on a branch that cannot be updated' }
+  # Prefer Windows' own certificate list (schannel): antivirus and workplace filters add their
+  # certificate there, and Git's separate list rejects it. Fall back to Git's own settings.
+  $timer = [System.Diagnostics.Stopwatch]::StartNew()
+  $failure = $null
+  foreach ($option in '-c http.sslBackend=schannel ', '') {
+    $left = $TimeoutSeconds - [int]$timer.Elapsed.TotalSeconds
+    $fetch = Invoke-TimeFlowGit $git ($option + 'fetch --quiet') $left
+    if ($fetch.Code -eq 0) { break }
+    if ($fetch.Code -eq -1) { return 'GitHub took too long to answer' }
+    if (-not $failure) { $failure = $fetch.Message }
+  }
+  if ($fetch.Code -ne 0) { return "Git could not download from GitHub ($failure)" }
+
+  $merge = Invoke-TimeFlowGit $git 'merge --ff-only --quiet' 60
+  if ($merge.Code -ne 0) { return "the update could not be applied ($($merge.Message))" }
   return 'ok'
 }
