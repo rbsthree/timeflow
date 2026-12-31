@@ -57,6 +57,35 @@ function Invoke-TimeFlowGit([string]$Git, [string]$Arguments, [int]$TimeoutSecon
   return @{ Code = $process.ExitCode; Message = $message }
 }
 
+# Writes the root certificates Windows trusts to a file Git can read, and returns its path.
+function Export-TimeFlowCertificates {
+  $blocked = @{}
+  $trusted = @{}
+  foreach ($name in 'Disallowed', 'Root') {
+    foreach ($location in 'LocalMachine', 'CurrentUser') {
+      $store = New-Object System.Security.Cryptography.X509Certificates.X509Store($name, $location)
+      try {
+        $store.Open('ReadOnly, OpenExistingOnly')
+        foreach ($cert in $store.Certificates) {
+          if ($name -eq 'Disallowed') { $blocked[$cert.Thumbprint] = $true }
+          elseif (-not $blocked[$cert.Thumbprint] -and $cert.NotAfter -gt (Get-Date)) {
+            $trusted[$cert.Thumbprint] = [Convert]::ToBase64String($cert.RawData, 'InsertLineBreaks')
+          }
+        }
+      } catch {
+        # This store does not exist here
+      } finally { $store.Close() }
+    }
+  }
+  if ($trusted.Count -eq 0) { return }
+  $folder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'TimeFlow'
+  $null = New-Item -ItemType Directory -Path $folder -Force
+  $path = Join-Path $folder 'windows-certificates.pem'
+  $pem = foreach ($body in $trusted.Values) { "-----BEGIN CERTIFICATE-----`n$body`n-----END CERTIFICATE-----`n" }
+  [System.IO.File]::WriteAllText($path, ($pem -join ''))
+  return $path
+}
+
 # Gets the newest version of the current branch. Only ever fast-forwards, so it cannot
 # overwrite local edits or commits. Returns 'ok', or the reason it could not update.
 function Update-TimeFlow([int]$TimeoutSeconds, [switch]$AllowSignIn) {
@@ -69,17 +98,29 @@ function Update-TimeFlow([int]$TimeoutSeconds, [switch]$AllowSignIn) {
   if ($AllowSignIn) { $env:GCM_INTERACTIVE = $null } else { $env:GCM_INTERACTIVE = 'never' }
 
   # Only the download can be cut short; applying it is local and quick.
-  # Prefer Windows' own certificate list (schannel): antivirus and workplace filters add their
-  # certificate there, and Git's separate list rejects it. Fall back to Git's own settings.
+  # Antivirus and workplace filters add their certificate to Windows' list, which Git's separate
+  # list lacks. So use Windows' list: directly (schannel) or, for Git builds without schannel,
+  # as an exported file. Git's own settings are the last resort. Checks are never turned off.
   $timer = [System.Diagnostics.Stopwatch]::StartNew()
   $failure = $null
-  foreach ($option in '-c http.sslBackend=schannel ', '') {
-    $left = $TimeoutSeconds - [int]$timer.Elapsed.TotalSeconds
-    $fetch = Invoke-TimeFlowGit $git ($option + 'fetch --quiet') $left
-    if ($fetch.Code -eq 0) { break }
-    if ($fetch.Code -eq -1) { return 'GitHub took too long to answer' }
-    if (-not $failure) { $failure = $fetch.Message }
-  }
+  $originalCaInfo = $env:GIT_SSL_CAINFO
+  try {
+    foreach ($attempt in 'schannel', 'exported', 'default') {
+      $arguments = 'fetch --quiet'
+      if ($attempt -eq 'schannel') { $arguments = '-c http.sslBackend=schannel fetch --quiet' }
+      if ($attempt -eq 'exported') {
+        $certificates = try { Export-TimeFlowCertificates } catch { }
+        if (-not $certificates) { continue }
+        $env:GIT_SSL_CAINFO = $certificates
+      } else { $env:GIT_SSL_CAINFO = $originalCaInfo }
+
+      $left = $TimeoutSeconds - [int]$timer.Elapsed.TotalSeconds
+      $fetch = Invoke-TimeFlowGit $git $arguments $left
+      if ($fetch.Code -eq 0) { break }
+      if ($fetch.Code -eq -1) { return 'GitHub took too long to answer' }
+      if (-not $failure -and $fetch.Message -notmatch 'Unsupported SSL backend') { $failure = $fetch.Message }
+    }
+  } finally { $env:GIT_SSL_CAINFO = $originalCaInfo }
   if ($fetch.Code -ne 0) { return "Git could not download from GitHub ($failure)" }
 
   $merge = Invoke-TimeFlowGit $git 'merge --ff-only --quiet' 60
