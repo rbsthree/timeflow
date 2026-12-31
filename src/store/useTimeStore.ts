@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppData,
   AppSettings,
@@ -14,7 +14,6 @@ import {
   createDefaultData,
   createProject,
   createSampleWorkspace,
-  HISTORY_STORAGE_KEY,
   insertManualEntry,
   redoHistory,
   reopenStoppedEntry,
@@ -24,36 +23,9 @@ import {
   switchToProjectTask,
   uid,
   undoHistory,
-  validateImportedData,
   type HistoryState,
 } from './timeStore';
-
-function loadInitialHistory(): HistoryState {
-  try {
-    const histRaw = localStorage.getItem(HISTORY_STORAGE_KEY);
-    if (histRaw) {
-      const parsed = JSON.parse(histRaw) as Partial<HistoryState>;
-      const present = validateImportedData(parsed.present);
-      if (present) {
-        return {
-          past: Array.isArray(parsed.past) ? parsed.past : [],
-          present,
-          future: Array.isArray(parsed.future) ? parsed.future : [],
-        };
-      }
-    }
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const present = validateImportedData(JSON.parse(raw));
-      if (present) {
-        return { past: [], present, future: [] };
-      }
-    }
-  } catch {
-    // Ignore corrupt localStorage and start fresh
-  }
-  return { past: [], present: createDefaultData(), future: [] };
-}
+import { loadHistory, parseSavedData, readSavedJson, saveHistory, serializeData } from './persistence';
 
 export const BACKUP_META_KEY = 'timeflow.backupMeta.v1';
 
@@ -68,17 +40,42 @@ function loadLastBackupAt(): number | null {
 }
 
 export function useTimeStore() {
-  const [history, setHistory] = useState<HistoryState>(loadInitialHistory);
+  const [history, setHistory] = useState<HistoryState>(() => loadHistory());
   const [lastBackupAt, setLastBackupAt] = useState<number | null>(loadLastBackupAt);
+  const [saveFailed, setSaveFailed] = useState(false);
+  // The workspace JSON this window last read or wrote, to spot changes from other windows
+  const syncedJsonRef = useRef<string | null>(null);
+  const adoptedRef = useRef<AppData | null>(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(history.present));
-      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
-    } catch {
-      // Storage quota or restricted mode fallback
-    }
+    // Already saved by the other window; writing it back could undo a newer change there
+    if (history.present === adoptedRef.current) return;
+    const ok = saveHistory(history);
+    if (ok) syncedJsonRef.current = serializeData(history.present);
+    setSaveFailed(!ok);
   }, [history]);
+
+  // Follow changes made in another TimeFlow window instead of overwriting them
+  useEffect(() => {
+    const adoptSaved = () => {
+      const raw = readSavedJson();
+      if (!raw || raw === syncedJsonRef.current) return;
+      const incoming = parseSavedData(raw);
+      if (!incoming) return;
+      syncedJsonRef.current = raw;
+      adoptedRef.current = incoming;
+      setHistory((h) => commitChange(h, () => incoming));
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) adoptSaved();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', adoptSaved);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', adoptSaved);
+    };
+  }, []);
 
   const data = history.present;
   const canUndo = history.past.length > 0;
@@ -150,12 +147,13 @@ export function useTimeStore() {
 
   const updateEntry = useCallback((entryId: string, patch: Partial<TimeEntry>): boolean => {
     let adjustedAdjacentEnd = false;
+    const isNoteEdit = Object.keys(patch).join() === 'notes';
     setHistory((h) =>
       commitChange(h, (draft) => {
         const res = applyEntryUpdate(draft, entryId, patch);
         adjustedAdjacentEnd = res.adjustedAdjacentEnd;
         return res.data;
-      }),
+      }, isNoteEdit ? `notes:${entryId}` : undefined),
     );
     return adjustedAdjacentEnd;
   }, []);
@@ -477,6 +475,7 @@ export function useTimeStore() {
     loadSample,
     resetAll,
     lastBackupAt,
+    saveFailed,
     recordBackupNow,
   };
 }

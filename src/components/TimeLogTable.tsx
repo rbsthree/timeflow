@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Play,
   Plus,
+  Search,
   Trash2,
 } from 'lucide-react';
 import { consolidateEntries } from '../domain/consolidation';
@@ -252,8 +253,10 @@ function splitDayTitle(dateKey: string, todayKey: string): { primary: string; se
   return { primary: datePart, secondary: '' };
 }
 
+const PREVIOUS_DAYS_PER_PAGE = 14;
+
 const LOG_GRID_COLS =
-  'md:grid-cols-[minmax(120px,1.1fr)_minmax(150px,1.4fr)_86px_86px_70px_minmax(110px,1.15fr)_64px]';
+  'md:grid-cols-[minmax(110px,1fr)_minmax(150px,1.6fr)_86px_86px_70px_minmax(130px,1.6fr)_64px]';
 
 export function TimeLogTable({
   scope = 'today',
@@ -274,6 +277,11 @@ export function TimeLogTable({
 }: TimeLogTableProps) {
   const cellRefs = useRef<Map<string, HTMLElement>>(new Map());
   const [editingRunningEndId, setEditingRunningEndId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [visibleDays, setVisibleDays] = useState(PREVIOUS_DAYS_PER_PAGE);
+  const [backfillDateKey, setBackfillDateKey] = useState('');
+  // Keeps a day the user just added to on screen even if it is older than the visible page
+  const [addedDateKey, setAddedDateKey] = useState<string | null>(null);
 
   const setCellRef = (entryId: string, col: RowCellKey) => (el: HTMLElement | null) => {
     const key = `${entryId}::${col}`;
@@ -305,9 +313,28 @@ export function TimeLogTable({
 
   const overlapMap = useMemo(() => findEntryOverlaps(scopedEntries), [scopedEntries]);
 
+  const isSearching = scope === 'previous' && search.trim() !== '';
+  const matchingEntries = useMemo(() => {
+    if (!isSearching) return scopedEntries;
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    return scopedEntries.filter((entry) => {
+      const project = projectMap.get(entry.projectId);
+      const code = project?.taskCodes.find((tc) => tc.id === entry.taskCodeId);
+      const text = [
+        project?.name ?? entry.projectNameSnapshot,
+        code?.code ?? entry.taskCodeSnapshot,
+        code?.label ?? entry.taskLabelSnapshot,
+        entry.notes,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+  }, [isSearching, search, scopedEntries, projectMap]);
+
   const groupedByDate = useMemo(() => {
     const map = new Map<string, TimeEntry[]>();
-    for (const entry of scopedEntries) {
+    for (const entry of matchingEntries) {
       const list = map.get(entry.dateKey) ?? [];
       list.push(entry);
       map.set(entry.dateKey, list);
@@ -337,13 +364,17 @@ export function TimeLogTable({
         zeroMinCount,
       };
     });
-  }, [scopedEntries, projects, settings.roundingMode, overlapMap]);
+  }, [matchingEntries, projects, settings.roundingMode, overlapMap]);
 
   /**
    * Clicking Add Entry starts at the current clock time with blank Project & Task Code
    * so one-off or temporary items can be filled manually without modifying saved Projects.
    */
   const handleAddEntryOnDate = (dateKey: string) => {
+    if (dateKey < todayKey) {
+      setSearch('');
+      setAddedDateKey(dateKey);
+    }
     const now = new Date();
     let startMs: number;
     if (dateKey === todayKey) {
@@ -448,9 +479,61 @@ export function TimeLogTable({
     );
   }
 
+  const shownDays =
+    scope === 'previous'
+      ? groupedByDate.filter((day, i) => i < visibleDays || day.dateKey === addedDateKey)
+      : groupedByDate;
+
   return (
-    <div className="w-full max-w-[960px] space-y-10">
-      {groupedByDate.map((day) => {
+    <div className="w-full space-y-10">
+      {scope === 'previous' && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg bg-black/[0.045] px-3 py-2 focus-within:ring-1 focus-within:ring-black/20 sm:max-w-sm dark:bg-white/[0.05] dark:focus-within:ring-white/20">
+            <Search className="h-4 w-4 shrink-0 text-neutral-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search projects, codes, notes…"
+              aria-label="Search previous entries"
+              className="w-full bg-transparent text-sm text-neutral-800 placeholder-neutral-400 outline-none dark:text-neutral-200"
+            />
+          </label>
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAddEntryOnDate(backfillDateKey || yesterdayKey);
+            }}
+          >
+            <input
+              type="date"
+              aria-label="Date for new entry"
+              max={yesterdayKey}
+              value={backfillDateKey || yesterdayKey}
+              onChange={(e) => setBackfillDateKey(e.target.value)}
+              className="tabular-nums rounded-lg bg-black/[0.045] px-2.5 py-2 text-xs font-medium text-neutral-800 outline-none focus:ring-1 focus:ring-black/20 dark:bg-white/[0.05] dark:text-neutral-200 dark:[color-scheme:dark] dark:focus:ring-white/20"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1 rounded-lg bg-black/[0.045] px-3 py-2 text-xs font-medium text-neutral-800 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-neutral-200 dark:hover:bg-white/[0.12]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add on Date
+            </button>
+          </form>
+        </div>
+      )}
+
+      {isSearching && (
+        <p role="status" className="text-sm text-neutral-500 dark:text-neutral-400">
+          {matchingEntries.length === 0
+            ? `No previous entries match “${search.trim()}”.`
+            : `${matchingEntries.length} matching ${matchingEntries.length === 1 ? 'entry' : 'entries'}. Daily totals below count only matches.`}
+        </p>
+      )}
+
+      {shownDays.map((day) => {
         const heading = splitDayTitle(day.dateKey, todayKey);
         return (
           <section key={day.dateKey}>
@@ -823,6 +906,16 @@ export function TimeLogTable({
           </section>
         );
       })}
+
+      {groupedByDate.length > shownDays.length && (
+        <button
+          type="button"
+          onClick={() => setVisibleDays((n) => n + PREVIOUS_DAYS_PER_PAGE)}
+          className="mx-auto block rounded-lg bg-black/[0.045] px-4 py-2 text-sm font-medium text-neutral-700 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-neutral-200 dark:hover:bg-white/[0.12]"
+        >
+          Show older days ({groupedByDate.length - shownDays.length} more)
+        </button>
+      )}
     </div>
   );
 }
