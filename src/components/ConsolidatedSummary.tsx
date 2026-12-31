@@ -166,7 +166,7 @@ export function ConsolidatedSummary({
   const liveDeltaSeconds = Math.max(0, result.totalExactSeconds - completedOnly.totalExactSeconds);
 
   return (
-    <div className="w-full max-w-[960px] space-y-8">
+    <div className="w-full space-y-8">
       {/* Period Controls & Copy Action */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -232,6 +232,15 @@ export function ConsolidatedSummary({
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
+              <input
+                type="date"
+                aria-label={period === 'week' ? 'Go to week containing' : 'Go to day'}
+                value={anchorDateKey}
+                onChange={(e) => {
+                  if (e.target.value) setAnchorDateKey(e.target.value);
+                }}
+                className="tabular-nums rounded-lg bg-black/[0.05] px-2.5 py-1.5 text-xs font-medium text-neutral-800 outline-none focus:ring-1 focus:ring-black/20 dark:bg-white/[0.06] dark:text-neutral-200 dark:[color-scheme:dark] dark:focus:ring-white/20"
+              />
               <button
                 type="button"
                 onClick={() => setAnchorDateKey(todayKey)}

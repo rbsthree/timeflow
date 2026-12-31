@@ -388,4 +388,54 @@ describe('TimeFlow Complete UX & Integration Tests', () => {
     fireEvent.keyDown(searchInput, { key: 'ArrowRight' });
     expect(screen.getByRole('button', { name: 'Time Log' })).toHaveAttribute('aria-current', 'page');
   });
+
+  it('searches previous entries and adds an entry on a chosen date', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Previous Entries/i }));
+    expect(screen.getAllByLabelText('Entry notes')).toHaveLength(2);
+
+    fireEvent.change(screen.getByLabelText('Search previous entries'), {
+      target: { value: 'apollo schema' },
+    });
+    expect(screen.getAllByLabelText('Entry notes')).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText('Search previous entries'), {
+      target: { value: 'nothing like this' },
+    });
+    expect(screen.getByText(/No previous entries match/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Date for new entry'), {
+      target: { value: '2020-03-04' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Add on Date/i }));
+    expect(screen.getAllByLabelText('Entry notes')).toHaveLength(3);
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+    expect(saved.entries[0].dateKey).toBe('2020-03-04');
+  });
+
+  it('jumps the summary to a picked day', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Timesheet Summary/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Pick a Day/i }));
+    fireEvent.change(screen.getByLabelText('Go to day'), { target: { value: '2020-03-04' } });
+    expect(screen.getByText('No recorded entries for this period.')).toBeInTheDocument();
+  });
+
+  it('resumes the most recently stopped work from the idle timer bar', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Resume Beacon Ops · OPS-215/i }));
+    expect(screen.getByRole('button', { name: /Stop Timer/i })).toBeInTheDocument();
+  });
+
+  it('follows changes saved by another window', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore Sample Data/i }));
+    const other = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+    other.entries[0].notes = 'typed in the other window';
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(other));
+    fireEvent(window, new StorageEvent('storage', { key: STORAGE_KEY }));
+    expect(screen.getByDisplayValue('typed in the other window')).toBeInTheDocument();
+  });
 });

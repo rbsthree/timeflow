@@ -6,6 +6,7 @@ import {
   History,
   ListTodo,
   PanelLeft,
+  Play,
   Redo2,
   Square,
   Undo2,
@@ -63,6 +64,7 @@ export function App() {
     loadSample,
     resetAll,
     lastBackupAt,
+    saveFailed,
     recordBackupNow,
   } = useTimeStore();
 
@@ -159,13 +161,32 @@ export function App() {
     document.documentElement.classList.toggle('dark', data.settings.theme === 'dark');
   }, [data.settings.theme]);
 
-  // Live ticker only when an entry is actively running
+  // Every second while a timer runs; otherwise often enough for "Today" to roll over at midnight
+  const isRunning = runningEntry !== null;
   useEffect(() => {
-    if (!runningEntry) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [runningEntry]);
+    const tick = () => setNowMs(Date.now());
+    tick();
+    const id = window.setInterval(tick, isRunning ? 1000 : 30_000);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', tick);
+    };
+  }, [isRunning]);
+
+  const lastStoppedEntry = useMemo(
+    () =>
+      data.entries.reduce<(typeof data.entries)[number] | null>(
+        (latest, e) =>
+          e.endTimeMs !== null &&
+          (e.projectId || e.projectNameSnapshot) &&
+          (!latest || e.endTimeMs > latest.endTimeMs!)
+            ? e
+            : latest,
+        null,
+      ),
+    [data.entries],
+  );
 
   // Global keyboard shortcuts (Ctrl/Cmd+K, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Left/Right tab switch)
   useEffect(() => {
@@ -236,6 +257,23 @@ export function App() {
     } else {
       showToast('Timer stopped', { undoable: true });
     }
+  };
+
+  const handleStartNewFromEntry = (id: string) => {
+    const src = data.entries.find((e) => e.id === id);
+    startNewFromRow(id);
+    showToast(`Started new timer for ${src ? describeEntry(src).project : 'entry'}`, {
+      undoable: true,
+    });
+  };
+
+  const describeEntry = (entry: (typeof data.entries)[number]) => {
+    const proj = data.projects.find((p) => p.id === entry.projectId);
+    const tc = proj?.taskCodes.find((t) => t.id === entry.taskCodeId);
+    return {
+      project: proj?.name ?? entry.projectNameSnapshot ?? 'entry',
+      code: tc?.code ?? entry.taskCodeSnapshot,
+    };
   };
 
   const handleSwitchTask = (projectId: string, taskCodeId: string | null) => {
@@ -369,9 +407,19 @@ export function App() {
           </div>
         </header>
 
-        {/* Main Workspace Content (centered horizontally & balanced slightly above vertical middle) */}
+        {/* Main Workspace Content (top-aligned so the timer bar stays put when switching tabs) */}
         <main className="flex flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 py-8 pb-[8vh] lg:px-12">
-          <div className="mx-auto my-auto w-full max-w-[960px] space-y-6">
+          <div className="mx-auto w-full max-w-[1120px] space-y-6">
+            {saveFailed && (
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-500/[0.08] px-5 py-3.5 text-xs text-rose-950 ring-1 ring-rose-500/25 dark:text-rose-100"
+              >
+                <strong>Your latest changes could not be saved</strong> because browser storage is
+                full. Export a backup from Preferences before closing TimeFlow.
+              </div>
+            )}
+
             {/* Authoritative Active Timer Bar */}
             {(runningEntry || hasProjects) && (
               <div
@@ -422,9 +470,28 @@ export function App() {
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-                    <Clock className="h-3.5 w-3.5" />
-                    <span>No timer running — select a project or task in the sidebar to start.</span>
+                  <div className="flex min-h-7 flex-wrap items-center justify-between gap-3 text-xs text-neutral-500 dark:text-neutral-400">
+                    <span className="flex items-center gap-2">
+                      <Clock className="h-3.5 w-3.5" />
+                      No timer running — select a project or task in the sidebar to start.
+                    </span>
+                    {lastStoppedEntry && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartNewFromEntry(lastStoppedEntry.id)}
+                        title="Start a new timer for the last thing you tracked"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 font-medium text-white shadow-xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+                      >
+                        <Play className="h-3 w-3 fill-current" />
+                        Resume{' '}
+                        {[
+                          describeEntry(lastStoppedEntry).project,
+                          describeEntry(lastStoppedEntry).code,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -434,7 +501,7 @@ export function App() {
             {runningEntry && staleTimerInfo && (
               <div
                 role="alert"
-                className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-3 rounded-xl bg-rose-500/[0.08] px-5 py-3.5 text-xs text-rose-950 ring-1 ring-rose-500/25 dark:text-rose-100"
+                className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl bg-rose-500/[0.08] px-5 py-3.5 text-xs text-rose-950 ring-1 ring-rose-500/25 dark:text-rose-100"
               >
                 <div className="flex items-center gap-2.5">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
@@ -526,15 +593,7 @@ export function App() {
                   reopenEntry(id);
                   showToast('Reopened entry timer', { undoable: true });
                 }}
-                onStartNewFromEntry={(id) => {
-                  const src = data.entries.find((e) => e.id === id);
-                  const proj = src?.projectId
-                    ? data.projects.find((p) => p.id === src.projectId)
-                    : undefined;
-                  const label = proj?.name ?? src?.projectNameSnapshot ?? 'entry';
-                  startNewFromRow(id);
-                  showToast(`Started new timer for ${label}`, { undoable: true });
-                }}
+                onStartNewFromEntry={handleStartNewFromEntry}
                 onInsertManualEntry={addManualEntry}
                 onCreateFirstProject={() => {
                   setSidebarCollapsed(false);

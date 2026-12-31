@@ -61,14 +61,23 @@ export interface HistoryState {
   past: AppData[];
   present: AppData;
   future: AppData[];
+  /** Identifies the last change so a burst of similar edits (typing a note) is one undo step */
+  coalesceKey?: string;
 }
 
 export function cloneData(data: AppData): AppData {
   return JSON.parse(JSON.stringify(data)) as AppData;
 }
 
-export function commitChange(history: HistoryState, updater: (draft: AppData) => AppData): HistoryState {
+export function commitChange(
+  history: HistoryState,
+  updater: (draft: AppData) => AppData,
+  coalesceKey?: string,
+): HistoryState {
   const next = updater(cloneData(history.present));
+  if (coalesceKey && history.coalesceKey === coalesceKey && history.past.length > 0) {
+    return { past: history.past, present: next, future: [], coalesceKey };
+  }
   const past = [...history.past, cloneData(history.present)];
   if (past.length > MAX_UNDO_STEPS) {
     past.splice(0, past.length - MAX_UNDO_STEPS);
@@ -77,6 +86,7 @@ export function commitChange(history: HistoryState, updater: (draft: AppData) =>
     past,
     present: next,
     future: [],
+    coalesceKey,
   };
 }
 
