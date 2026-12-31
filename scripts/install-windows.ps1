@@ -29,8 +29,29 @@ try {
   $shortcut.Description = 'TimeFlow - Work Time Tracker'
   $shortcut.Save()
 
+  # Make the taskbar treat the pinned icon and the open window as one app.
+  $linked = $false
+  try {
+    Add-Type -TypeDefinition (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'TaskbarId.cs') -Raw)
+    $appId = [TaskbarId]::FromWindow('TimeFlow')
+    if (-not $appId) {
+      Write-Host 'Opening TimeFlow to finish setup...'
+      Start-Process -FilePath $browser -ArgumentList $shortcut.Arguments
+      for ($i = 0; $i -lt 40 -and -not $appId; $i++) {
+        Start-Sleep -Milliseconds 500
+        $appId = [TaskbarId]::FromWindow('TimeFlow')
+      }
+    }
+    if (-not $appId) { throw 'the TimeFlow window was not found' }
+    [TaskbarId]::SetOnShortcut($shortcutPath, $appId)
+    $linked = $true
+  } catch {
+    Write-Host "Note: the pinned icon may still open a second icon ($($_.Exception.Message))." -ForegroundColor Yellow
+  }
+
   Write-Host 'TimeFlow is now in your apps.' -ForegroundColor Green
   Write-Host 'To pin it: open Start, search "TimeFlow", right-click it, and choose "Pin to taskbar".'
+  if ($linked) { Write-Host 'Already pinned? Unpin the old TimeFlow icon first, then pin it again from Start.' }
   Write-Host 'Future git pulls update the app automatically. Run this again only if you move this folder.'
 } catch {
   Write-Host "Could not install TimeFlow: $($_.Exception.Message)" -ForegroundColor Red
